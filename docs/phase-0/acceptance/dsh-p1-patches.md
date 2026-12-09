@@ -1,8 +1,8 @@
 # DSH P1 内核补丁验收记录
 
-> 状态：本地 fork 通过测试与类型检查；未 push、未在真实 Aurabot 会话中验证
+> 状态：本地 fork 通过测试与类型检查；已 push；P0-08 真实 Aurabot 会话已通过
 > 日期：2026-12-09
-> 分支：`mychat/p1-core-patches`（基于 `687f282e86`，v0.2.1-rc.2）
+> 分支：`mychat/p1-core-patches`（基于 `687f282e86`，v0.2.1-rc.2；已 push 到 `Zn070515/deepseek-harness`）
 
 ## 提交
 
@@ -50,15 +50,16 @@ node_modules/.bin/tsc -b tsconfig.host.json
 
 | 项 | 说明 |
 |---|---|
-| 真实 Aurabot 会话 | 需要安装 Aurabot 并配置 QQ 网关；P0-08 |
+| 真实 Aurabot 会话 | **已通过**（P0-08）：私聊双向文本、无 QQ 登录；见 `P0-08.md` |
 | 中文 checkpoint 实际质量 | 需要长中文对话触发压缩 |
 | overflow 保留尾部的实际效果 | 需要构造 context-overflow |
 | 上游同步 | 补丁尚未 rebase 到 `dsh-v0.2.3-alpha.4` |
-| push | 分支只在本地 fork，未推送 |
+| push | 已完成：`mychat/p1-core-patches` 已推到 `origin` |
 
 ## 下一步
 
-1. 审阅/推送 `mychat/p1-core-patches` 到 `Zn070515/deepseek-harness`（待用户确认）。
-2. 安装 Aurabot 到 MyChat 专用 profile，应用 `infra/dsh/companion-compaction.md` 的配置。
-3. 跑 P0-08：真实双向消息 + 主动消息 + 中文压缩检查。
-4. 24h soak 记录 RSS、日志增速、重连与重复/丢失。
+1. ~~推送 `mychat/p1-core-patches`~~ 已完成。
+2. ~~安装 Aurabot 到 MyChat 专用 profile~~ 已完成（`mychat` profile，base + web-app + Aurabot）。
+3. P0-08 已完成（见 `P0-08.md`）。
+4. 继续 P0-09 主动消息、P0-10 生命周期、中文 checkpoint 实际质量、24h soak。
+5. 上游同步时把三个补丁 rebase 到新版本并重跑目标测试。

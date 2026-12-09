@@ -66,6 +66,26 @@ Aurabot 的 `cordis.patch.yml` 里有多个 `compaction-basic` 条目（private 
 
 把每处 `retainRatio: 0.05` 改为 `0.15`，并在其后插入 `overflowRetainTokens` 与 `summarizationInstruction`。升级 Aurabot 会覆盖，需重新应用；只建议 Phase 0 验证用。
 
+## Aurabot 会覆盖 retainRatio
+
+Aurabot 启动时会按 `~/.dsh/plugins-data/aurabot/config.json` 的：
+
+- `model.compactionThresholdRatio`
+- `model.compactionRetainRatio`
+
+重写它自己安装目录下的 `cordis.patch.yml`（`src/core/compaction-tune.js`）。所以必须同时设置：
+
+```json
+"model": {
+  "compactionThresholdRatio": 0.25,
+  "compactionRetainRatio": 0.15
+}
+```
+
+否则它会把 `retainRatio` 改回默认 0.05。`overflowRetainTokens` 与 `summarizationInstruction` 不在改写范围内，会保留。
+
+同时，`gateway: "onebot"` 时建议设置 `snowluma.autoStart: false`、`snowluma.autoAttach: false`，避免尝试管理/注入 SnowLuma。
+
 ## 验证
 
 - 用一段中文长对话触发压缩（或 `command-compact` 手动压缩）。
