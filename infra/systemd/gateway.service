@@ -1,0 +1,27 @@
+[Unit]
+Description=MyChat gateway
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target wg-quick@wg0.service
+
+[Service]
+Type=simple
+User=mychat
+Group=mychat
+WorkingDirectory=/opt/mychat
+EnvironmentFile=/etc/mychat/gateway.env
+ExecStart=/usr/bin/node /opt/mychat/apps/gateway/dist/main.js
+Restart=on-failure
+RestartSec=3
+
+# 最小权限
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mychat
+TasksMax=64
+
+# MemoryMax / CPUQuota: 在 P0-11 实测后再设定，不要提前拍脑袋。
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { WebSocket } from "ws";
+import { attachOneBotWs } from "../dist/onebot/ws.js";
+
+async function startGateway(overrides = {}) {
+  const server = createServer();
+  const calls = [];
+  const onebot = attachOneBotWs(server, {
+    path: "/onebot/v11/ws",
+    token: "test-token",
+    selfId: 10000,
+    onPrivateMessage: async (message) => {
+      calls.push(message);
+      return { messageId: 9001 };
+    },
+    ...overrides
+  });
+
+  const port = await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+  });
+
+  return {
+    server,
+    onebot,
+    port,
+    calls,
+    async close() {
+      await onebot.close();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  };
+}
+
+function connect(port, token = "test-token") {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/onebot/v11/ws?access_token=${token}`);
+    ws.on("open", () => resolve(ws));
+    ws.on("error", reject);
+  });
+}
+
+function callAction(ws, action, params, echo) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.off("message", onMessage);
+      reject(new Error(`timeout waiting for echo ${echo}`));
+    }, 2000);
+
+    function onMessage(raw) {
+      const message = JSON.parse(raw.toString());
+      if (message.echo !== echo) return;
+      clearTimeout(timer);
+      ws.off("message", onMessage);
+      resolve(message);
+    }
+
+    ws.on("message", onMessage);
+    ws.send(JSON.stringify({ action, params, echo }));
+  });
+}
+
+test("get_login_info returns the configured bot id", async () => {
+  const gw = await startGateway();
+  const ws = await connect(gw.port);
+
+  const response = await callAction(ws, "get_login_info", {}, "1");
+  assert.equal(response.status, "ok");
+  assert.equal(response.retcode, 0);
+  assert.equal(response.data.user_id, 10000);
+  assert.equal(response.data.nickname, "大肥鱼");
+
+  ws.close();
+  await gw.close();
+});
+
+test("send_private_msg extracts text and returns message_id", async () => {
+  const gw = await startGateway();
+  const ws = await connect(gw.port);
+
+  const response = await callAction(
+    ws,
+    "send_private_msg",
+    { user_id: 10001, message: [{ type: "text", data: { text: "你好" } }] },
+    "2"
+  );
+
+  assert.equal(response.status, "ok");
+  assert.deepEqual(response.data, { message_id: 9001 });
+  assert.equal(gw.calls.length, 1);
+  assert.equal(gw.calls[0].userId, 10001);
+  assert.equal(gw.calls[0].text, "你好");
+
+  ws.close();
+  await gw.close();
+});
+
+test("unknown actions return retcode 1404", async () => {
+  const gw = await startGateway();
+  const ws = await connect(gw.port);
+
+  const response = await callAction(ws, "get_group_list", {}, "3");
+  assert.equal(response.status, "failed");
+  assert.equal(response.retcode, 1404);
+
+  ws.close();
+  await gw.close();
+});
+
+test("a bad access token is rejected", async () => {
+  const gw = await startGateway();
+
+  await assert.rejects(
+    new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${gw.port}/onebot/v11/ws?access_token=bad`);
+      ws.on("open", () => {
+        ws.close();
+        resolve();
+      });
+      ws.on("error", reject);
+    })
+  );
+
+  await gw.close();
+});

@@ -1,0 +1,27 @@
+{
+  "name": "mychat",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Private AI companion chat - Phase 0 infrastructure",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "workspaces": [
+    "packages/protocol",
+    "apps/gateway",
+    "tools/cli"
+  ],
+  "scripts": {
+    "build": "npm run build -w @mychat/protocol && npm run build -w @mychat/gateway && npm run build -w @mychat/cli",
+    "typecheck": "npm run typecheck -w @mychat/protocol && npm run typecheck -w @mychat/gateway && npm run typecheck -w @mychat/cli",
+    "test": "npm run test -w @mychat/protocol && npm run test -w @mychat/gateway",
+    "dev": "npm run dev -w @mychat/gateway"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true
+  }
+}

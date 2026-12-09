@@ -1,0 +1,39 @@
+# Dependencies / build output
+node_modules/
+dist/
+coverage/
+.tools/
+
+# Runtime data
+data/
+*.db
+*.db-wal
+*.db-shm
+logs/
+*.log
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
+apps/ios/*.xcconfig.local
+
+# Xcode / XcodeGen output
+apps/ios/*.xcodeproj
+apps/ios/*.xcworkspace
+apps/ios/DerivedData/
+apps/ios/build/
+apps/ios/Payload/
+apps/ios/*.ipa
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local-only acceptance evidence
+docs/phase-0/evidence/
+docs/phase-0/local/
