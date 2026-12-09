@@ -1,7 +1,8 @@
 # DSH 内核 Review（面向 24/7 陪伴场景）
 
-> 状态：只读审查完成，尚未修改 DSH 代码
+> 状态：只读审查完成；P1 三项已在本地 fork 实现并通过测试（未 push）
 > 日期：2026-12-09
+> 补丁记录：`acceptance/dsh-p1-patches.md`（分支 `mychat/p1-core-patches`）
 > 本地 fork：`D:\Workspace\GitHub_Project\deepseek-harness`（master `687f282e86`，v0.2.1-rc.2）
 > 上游最新：`deepseek-ai/deepseek-harness`，`dsh-v0.2.3-alpha.4`（commit `da0d9842`）
 > 目标场景：Windows headless、单会话长跑、Aurabot 插件、OneBot 网关
@@ -218,10 +219,22 @@ if (blocks.size === 0 && reason.kind === 'stop') throw new LlmError(..., 'EMPTY_
 
 ---
 
-## 6. 需要你确认
+## 6. 已确认与待办
 
-1. 是否授权在 `Zn070515/deepseek-harness` 上开分支做 P1 补丁？
-2. 是否新增 `ADR-003-dsh-fork-patches`，把 Kickoff 的「不碰内核」改为「允许最小、可测试、可追踪上游的 fork 补丁」？
-3. 先做哪组：P1 三项 / 只做 429+空响应 / 全部含 P3 / 只做配置规避？
+已确认：
 
-在得到确认前，我不会修改 DSH 仓库。
+1. P1 三项补丁（429 + 空白响应 + 陪伴压缩）。
+2. 新增 `ADR-003-dsh-fork-patches`，Kickoff 的「不碰内核」改为「允许 ADR-003 范围内的最小补丁」。
+
+本地已完成：
+
+- `b5b6f2e372` 429 Retry-After 上限
+- `48f3f609a5` whitespace-only `EMPTY_RESPONSE`
+- `755e78cf67` `summarizationInstruction` + `overflowRetainTokens`
+
+待办：
+
+1. 是否把 `mychat/p1-core-patches` push 到 `Zn070515/deepseek-harness`（当前只在本地）。
+2. 安装 Aurabot 到 MyChat 专用 profile，应用 `infra/dsh/companion-compaction.md`。
+3. 跑 P0-08 + 24h soak，按 kill criteria 决定是否触发 Plan B。
+4. P3（series header 去重）等日志增速数据出来再评估。
