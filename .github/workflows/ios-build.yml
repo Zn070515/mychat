@@ -32,6 +32,7 @@ jobs:
           curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip
           sudo unzip -q /tmp/xcodegen.zip -d /opt
           echo "/opt/xcodegen/bin" >> "$GITHUB_PATH"
+          export PATH="/opt/xcodegen/bin:$PATH"
           xcodegen --version
 
       - name: Generate project
