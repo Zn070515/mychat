@@ -4,6 +4,10 @@ import { WebSocket, WebSocketServer } from "ws";
 import type { Message } from "@mychat/protocol";
 import type { Store } from "./store/db.js";
 
+const REPLAY_PAGE_SIZE = 200;
+/** Bound replay so a large backlog cannot hold the socket indefinitely; older history stays available over HTTP. */
+const MAX_REPLAY_MESSAGES = 2000;
+
 export interface ClientWsOptions {
   path: string;
   token: string;
@@ -49,11 +53,18 @@ export function createClientWs(options: ClientWsOptions): ClientHub {
     clients.add(ws);
 
     if (replay) {
-      const history = options.store.listMessages({ after, limit: 200 });
-      for (const message of history.messages) {
-        if (ws.readyState === WebSocket.OPEN) {
+      let cursor = after;
+      let replayed = 0;
+      while (replayed < MAX_REPLAY_MESSAGES && ws.readyState === WebSocket.OPEN) {
+        const page = options.store.listMessages({ after: cursor, limit: REPLAY_PAGE_SIZE });
+        if (page.messages.length === 0) break;
+        for (const message of page.messages) {
+          if (ws.readyState !== WebSocket.OPEN) break;
           ws.send(JSON.stringify({ type: "message.created", message }));
+          replayed += 1;
         }
+        if (page.next_cursor === null) break;
+        cursor = page.next_cursor;
       }
     }
   });

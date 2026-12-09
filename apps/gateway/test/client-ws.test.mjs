@@ -97,6 +97,23 @@ test("a client with after=0 replays history", async () => {
   }
 });
 
+test("a client with after=0 replays more than one page", async () => {
+  const gw = await startHub();
+  try {
+    for (let index = 0; index < 250; index += 1) {
+      gw.store.insertInbound({ clientMsgId: `batch-${index}`, conversationId: "main", text: `m${index}` });
+    }
+
+    const { ws, messages } = await connect(gw.port, "?access_token=test-token&after=0");
+    await waitFor(() => messages.length === 250, 5000);
+
+    assert.equal(messages.length, 250);
+    ws.close();
+  } finally {
+    await gw.close();
+  }
+});
+
 test("a bad access token is rejected", async () => {
   const gw = await startHub();
   try {
