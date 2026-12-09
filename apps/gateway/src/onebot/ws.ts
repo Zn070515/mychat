@@ -1,4 +1,4 @@
-import type { IncomingMessage, Server as HttpServer } from "node:http";
+import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { handleOneBotAction, OneBotActionError } from "./actions.js";
@@ -18,7 +18,8 @@ export interface OneBotWsOptions {
 }
 
 export interface OneBotWsServer {
-  broadcast: (event: unknown) => void;
+  handleUpgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean;
+  broadcast: (event: unknown) => number;
   close: () => Promise<void>;
 }
 
@@ -27,27 +28,9 @@ function isAuthorized(req: IncomingMessage, url: URL, token: string): boolean {
   return req.headers.authorization === `Bearer ${token}`;
 }
 
-export function attachOneBotWs(server: HttpServer, options: OneBotWsOptions): OneBotWsServer {
+export function createOneBotWs(options: OneBotWsOptions): OneBotWsServer {
   const wss = new WebSocketServer({ noServer: true });
   const clients = new Set<WebSocket>();
-
-  const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    if (url.pathname !== options.path) {
-      socket.destroy();
-      return;
-    }
-    if (!isAuthorized(req, url, options.token)) {
-      socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-      socket.destroy();
-      return;
-    }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      wss.emit("connection", ws, req);
-    });
-  };
-
-  server.on("upgrade", onUpgrade);
 
   wss.on("connection", (ws) => {
     clients.add(ws);
@@ -86,15 +69,36 @@ export function attachOneBotWs(server: HttpServer, options: OneBotWsOptions): On
   });
 
   return {
+    handleUpgrade(req, socket, head) {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      if (url.pathname !== options.path) return false;
+
+      if (!isAuthorized(req, url, options.token)) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return true;
+      }
+
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit("connection", ws, req);
+      });
+      return true;
+    },
+
     broadcast(event) {
       const payload = JSON.stringify(event);
+      let sent = 0;
       for (const ws of clients) {
-        if (ws.readyState === WebSocket.OPEN) ws.send(payload);
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(payload);
+          sent += 1;
+        }
       }
+      return sent;
     },
+
     close() {
       return new Promise((resolve) => {
-        server.off("upgrade", onUpgrade);
         for (const ws of clients) ws.close();
         clients.clear();
         wss.close(() => resolve());

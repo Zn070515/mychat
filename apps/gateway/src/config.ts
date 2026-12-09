@@ -3,6 +3,7 @@ export interface GatewayConfig {
   port: number;
   gatewayToken: string;
   onebotAccessToken: string;
+  dbPath: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig {
@@ -24,5 +25,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     throw new Error("ONEBOT_ACCESS_TOKEN is required");
   }
 
-  return { host, port, gatewayToken, onebotAccessToken };
+  const dbPath = env.MYCHAT_DB_PATH?.trim() || "./data/mychat.db";
+
+  return { host, port, gatewayToken, onebotAccessToken, dbPath };
 }

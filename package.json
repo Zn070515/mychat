@@ -15,6 +15,7 @@
     "build": "npm run build -w @mychat/protocol && npm run build -w @mychat/gateway && npm run build -w @mychat/cli",
     "typecheck": "npm run typecheck -w @mychat/protocol && npm run typecheck -w @mychat/gateway && npm run typecheck -w @mychat/cli",
     "test": "npm run test -w @mychat/protocol && npm run test -w @mychat/gateway",
+    "demo:stage1": "node infra/scripts/demo-stage1.mjs",
     "dev": "npm run dev -w @mychat/gateway"
   },
   "devDependencies": {

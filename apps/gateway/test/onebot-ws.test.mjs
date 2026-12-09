@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { WebSocket } from "ws";
-import { attachOneBotWs } from "../dist/onebot/ws.js";
+import { createOneBotWs } from "../dist/onebot/ws.js";
+import { installUpgradeRouter } from "../dist/wsRouter.js";
 
 async function startGateway(overrides = {}) {
   const server = createServer();
   const calls = [];
-  const onebot = attachOneBotWs(server, {
+  const onebot = createOneBotWs({
     path: "/onebot/v11/ws",
     token: "test-token",
     selfId: 10000,
@@ -17,6 +18,7 @@ async function startGateway(overrides = {}) {
     },
     ...overrides
   });
+  const uninstall = installUpgradeRouter(server, [onebot.handleUpgrade]);
 
   const port = await new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => resolve(server.address().port));
@@ -28,6 +30,7 @@ async function startGateway(overrides = {}) {
     port,
     calls,
     async close() {
+      uninstall();
       await onebot.close();
       await new Promise((resolve) => server.close(resolve));
     }

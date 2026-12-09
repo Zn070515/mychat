@@ -1,37 +1,75 @@
 import { loadConfig } from "./config.js";
-import { attachOneBotWs } from "./onebot/ws.js";
 import { buildServer } from "./server.js";
-
-const ONE_BOT_SELF_ID = 10000;
-let nextMessageId = 1;
+import { openStore } from "./store/db.js";
+import { createOneBotWs } from "./onebot/ws.js";
+import { ONE_BOT_SELF_ID } from "./onebot/events.js";
+import { createClientWs } from "./clientWs.js";
+import { createOutboxFlusher } from "./outbox.js";
+import { installUpgradeRouter } from "./wsRouter.js";
 
 const config = loadConfig();
-const app = buildServer();
+const store = openStore({ path: config.dbPath });
+const app = buildServer({ store, gatewayToken: config.gatewayToken });
+
+let nextBotMessageId = 1;
+const clientHub = createClientWs({
+  path: "/v1/stream",
+  token: config.gatewayToken,
+  store
+});
+
+const onebot = createOneBotWs({
+  path: "/onebot/v11/ws",
+  token: config.onebotAccessToken,
+  selfId: ONE_BOT_SELF_ID,
+  onPrivateMessage: async ({ userId, text }) => {
+    const message = store.insertOutbound({
+      botMessageId: `bot_${Date.now()}_${nextBotMessageId++}`,
+      conversationId: "main",
+      text
+    });
+    clientHub.broadcast(message);
+    console.log(`[onebot] outbound seq=${message.seq} to ${userId} (${text.length} chars)`);
+    return { messageId: message.seq };
+  }
+});
+
+const uninstallUpgradeRouter = installUpgradeRouter(app.server, [
+  onebot.handleUpgrade,
+  clientHub.handleUpgrade
+]);
+
+const flusher = createOutboxFlusher({
+  store,
+  sendToOneBot: (event) => onebot.broadcast(event),
+  log: (line) => console.error(line)
+});
+
+const shutdown = async (code: number): Promise<void> => {
+  flusher.stop();
+  uninstallUpgradeRouter();
+  await onebot.close();
+  await clientHub.close();
+  await app.close();
+  store.close();
+  process.exit(code);
+};
 
 try {
   await app.listen({ host: config.host, port: config.port });
+  flusher.start();
+
   console.log(`gateway listening on http://${config.host}:${config.port}`);
-
-  const onebot = attachOneBotWs(app.server, {
-    path: "/onebot/v11/ws",
-    token: config.onebotAccessToken,
-    selfId: ONE_BOT_SELF_ID,
-    onPrivateMessage: async ({ userId, text }) => {
-      // 日志不记录正文；B4/B5 会把消息持久化并推给客户端。
-      console.log(`[onebot] private message from ${userId} (${text.length} chars)`);
-      return { messageId: nextMessageId++ };
-    }
-  });
   console.log(`onebot ws on ws://${config.host}:${config.port}/onebot/v11/ws`);
+  console.log(`client ws on ws://${config.host}:${config.port}/v1/stream`);
 
-  const shutdown = async () => {
-    await onebot.close();
-    await app.close();
-    process.exit(0);
-  };
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", () => {
+    void shutdown(0);
+  });
+  process.on("SIGTERM", () => {
+    void shutdown(0);
+  });
 } catch (error) {
   console.error(error);
-  process.exit(1);
+  await shutdown(1);
 }

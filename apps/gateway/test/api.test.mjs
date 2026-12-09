@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildServer } from "../dist/server.js";
+import { openStore } from "../dist/store/db.js";
+
+const auth = { authorization: "Bearer test-token" };
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), "mychat-api-"));
+  const store = openStore({ path: join(dir, "test.db") });
+  const app = buildServer({ store, gatewayToken: "test-token" });
+  return {
+    app,
+    store,
+    async close() {
+      await app.close();
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+}
+
+test("POST /v1/messages requires auth", async () => {
+  const s = setup();
+  try {
+    const res = await s.app.inject({
+      method: "POST",
+      url: "/v1/messages",
+      payload: { client_msg_id: "c1", conversation_id: "main", type: "text", text: "你好" }
+    });
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.json().error.code, "UNAUTHORIZED");
+  } finally {
+    await s.close();
+  }
+});
+
+test("POST /v1/messages is idempotent and enqueues once", async () => {
+  const s = setup();
+  try {
+    const payload = { client_msg_id: "c1", conversation_id: "main", type: "text", text: "你好" };
+    const first = await s.app.inject({ method: "POST", url: "/v1/messages", headers: auth, payload });
+    const second = await s.app.inject({ method: "POST", url: "/v1/messages", headers: auth, payload });
+
+    assert.equal(first.statusCode, 200);
+    assert.equal(second.statusCode, 200);
+    assert.equal(first.json().message.seq, second.json().message.seq);
+    assert.equal(s.store.pendingOutbox().length, 1);
+  } finally {
+    await s.close();
+  }
+});
+
+test("reusing client_msg_id with different text returns 409", async () => {
+  const s = setup();
+  try {
+    await s.app.inject({
+      method: "POST",
+      url: "/v1/messages",
+      headers: auth,
+      payload: { client_msg_id: "c1", conversation_id: "main", type: "text", text: "你好" }
+    });
+    const res = await s.app.inject({
+      method: "POST",
+      url: "/v1/messages",
+      headers: auth,
+      payload: { client_msg_id: "c1", conversation_id: "main", type: "text", text: "不同" }
+    });
+
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.json().error.code, "CONFLICT_REPLAY");
+  } finally {
+    await s.close();
+  }
+});
+
+test("GET /v1/messages paginates and requires auth", async () => {
+  const s = setup();
+  try {
+    await s.app.inject({
+      method: "POST",
+      url: "/v1/messages",
+      headers: auth,
+      payload: { client_msg_id: "c1", conversation_id: "main", type: "text", text: "一" }
+    });
+    await s.app.inject({
+      method: "POST",
+      url: "/v1/messages",
+      headers: auth,
+      payload: { client_msg_id: "c2", conversation_id: "main", type: "text", text: "二" }
+    });
+
+    const res = await s.app.inject({
+      method: "GET",
+      url: "/v1/messages?after=0&limit=1",
+      headers: auth
+    });
+    assert.equal(res.statusCode, 200);
+    const body = res.json();
+    assert.equal(body.messages.length, 1);
+    assert.equal(body.next_cursor, 1);
+
+    const noAuth = await s.app.inject({ method: "GET", url: "/v1/messages" });
+    assert.equal(noAuth.statusCode, 401);
+  } finally {
+    await s.close();
+  }
+});
+
+test("long text is rejected with INVALID_REQUEST", async () => {
+  const s = setup();
+  try {
+    const res = await s.app.inject({
+      method: "POST",
+      url: "/v1/messages",
+      headers: auth,
+      payload: {
+        client_msg_id: "c1",
+        conversation_id: "main",
+        type: "text",
+        text: "x".repeat(4001)
+      }
+    });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error.code, "INVALID_REQUEST");
+  } finally {
+    await s.close();
+  }
+});
