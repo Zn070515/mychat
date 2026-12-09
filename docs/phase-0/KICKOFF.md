@@ -71,7 +71,7 @@ Phase 0 只有同时满足以下六条才算结束：
 | 复用成熟项目 | 不自研 Agent Runtime / 推送 / VPN | 自己写 LLM loop、自己实现 APNs |
 | 公开源码、私有数据 | 公开仓库只放代码 | 提交聊天记录、API key、配对文件 |
 | 不登录 QQ | Aurabot 走私有 OneBot 网关 | 用 NapCat 登录真实 QQ 账号 |
-| 不碰 DSH 内核 | Aurabot 以插件方式接入 | fork 并修改 DSH 核心循环 |
+| DSH 只做最小补丁 | Aurabot 以插件方式接入；内核补丁仅限 ADR-003 范围 | 重构 DSH 核心循环、改 session 格式 |
 | 供应链可追溯 | 锁定来源与版本，审查高权限工具 | 直接 `npm i` 未锁定版本 |
 
 ---
@@ -571,7 +571,7 @@ A ──> B ──> C ──> D6
 ## 12. 执行规则（给 Agent）
 
 1. **一次只推进一个 Wave 内的任务**；每个任务结束立即更新对应验收记录。
-2. **不修改 DSH 内核**；Aurabot 只作为插件接入。
+2. **DSH 内核只做 ADR-003 范围内的最小补丁**；Aurabot 只作为插件接入，不重构核心循环。
 3. **不实现未被 Aurabot 调用的 OneBot 端点**；未知调用返回受控错误。
 4. **凭证隔离**：服务端 / Bark / WireGuard 凭证只从环境变量读取；iOS token 存 Keychain（首次输入），主机/端口用 gitignored `.xcconfig`；不写入源码、日志、测试夹具、README。
 5. **失败先记录再降级**；不静默改需求、不伪造通过。
