@@ -6,7 +6,8 @@
 > 定位：本文档是交给执行 Agent 的工程契约，不是产品需求文档
 >
 > 执行状态（2026-12-09）：Wave A 本地骨架已完成（A1 / A3 / A5 部分 / A6 代码）。
-> 公开仓库（A2）、CI 实跑（P0-01）、iOS 编译与真机尚未验证；证据见 `acceptance/wave-a-local.md`。
+> 公开仓库（A2）已创建；CI 已实跑：server-ci 绿，**P0-01 通过**（macos-15-arm64 / Xcode 16.4 / XcodeGen 2.49.0）。
+> iOS 真机、Aurabot 实联调、ECS/WireGuard 尚未验证。证据见 `acceptance/wave-a-local.md`、`acceptance/P0-01.md`。
 
 ---
 

@@ -14,8 +14,8 @@
 | Fastify | fastify/fastify | 5.12.8 | MIT | HTTP API | 中 | `package-lock.json` | 候选 |
 | ws | websockets/ws | 8.23.1 | MIT | WebSocket | 中 | `package-lock.json` | 候选 |
 | ajv | ajv-validator/ajv | 8.20.0 | MIT | JSON Schema 校验（测试） | 中 | `package-lock.json` | 候选 |
-| XcodeGen | yonaskolb/XcodeGen | 2.49.0 | MIT | 生成 Xcode 工程 | 中 | `ios-build.yml` | 候选 |
-| Xcode | Apple | runner 实际版本（P0-01 记录） | 专有 | iOS 构建 | 高 | `ios-build.yml` | 候选 |
+| XcodeGen | yonaskolb/XcodeGen | 2.49.0 | MIT | 生成 Xcode 工程 | 中 | `ios-build.yml` | 候选（P0-01 已验证） |
+| Xcode | Apple | 16.4 / SDK iphoneos18.5（runner `macos-15-arm64`） | 专有 | iOS 构建 | 高 | `ios-build.yml` | 候选（P0-01 已验证） |
 | Pulse | kean/Pulse | 待 D1 实测 | MIT | App 内日志/网络检查 | 中 | `Package.resolved` | 候选 |
 
 ## 2. AI 核心与协议
