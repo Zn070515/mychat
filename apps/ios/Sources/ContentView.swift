@@ -1,15 +1,33 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @Query(sort: \Message.seq, order: .forward) private var messages: [Message]
     @Query(sort: \PendingMessage.createdAt, order: .forward) private var pending: [PendingMessage]
 
     @State private var client: GatewayClient?
-    @State private var draft = ""
+    @State private var isAtBottom = true
+    @State private var hasUnread = false
+    @State private var sendTick = 0
+    @SceneStorage("composer.draft") private var draft = ""
     @FocusState private var inputFocused: Bool
+
+    private var rows: [ChatRow] {
+        ChatRowBuilder.rows(messages: messages, pending: pending)
+    }
+
+    private var failedCount: Int {
+        pending.filter(\.isFailed).count
+    }
+
+    private var canSend: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -20,9 +38,7 @@ struct ContentView: View {
                         VStack(spacing: 1) {
                             Text("大肥鱼")
                                 .font(.headline)
-                            if let state = client?.state {
-                                statusLine(state)
-                            }
+                            statusView
                         }
                     }
                 }
@@ -32,8 +48,13 @@ struct ContentView: View {
                 client = GatewayClient(modelContext: modelContext)
             }
             client?.start()
+            LocalNotifier.shared.isConversationVisible = scenePhase == .active
+        }
+        .onDisappear {
+            LocalNotifier.shared.isConversationVisible = false
         }
         .onChange(of: scenePhase) { _, phase in
+            LocalNotifier.shared.isConversationVisible = phase == .active
             if phase == .active {
                 client?.start()
             } else {
@@ -42,234 +63,411 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Chat
+    // MARK: - Transcript
 
     private var chat: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 6) {
-                    if messages.isEmpty && pending.isEmpty {
-                        emptyState
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        rowView(row)
+                            .id(row.id)
                     }
-                    ForEach(Array(messages.enumerated()), id: \.element.seq) { index, message in
-                        if showsTime(at: index) {
-                            timeSeparator(message.createdAt)
-                        }
-                        messageRow(message)
-                            .id(message.seq)
+
+                    if client?.isAwaitingReply == true {
+                        TypingIndicator()
+                            .padding(.top, MCTheme.Space.s)
                     }
-                    ForEach(pending) { message in
-                        pendingRow(message)
-                            .id("pending-\(message.clientMsgId)")
-                    }
+
+                    bottomAnchor
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.horizontal, MCTheme.Space.l)
+                .padding(.top, MCTheme.Space.s)
+                .padding(.bottom, MCTheme.Space.m)
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
-            .background(Color(.systemGroupedBackground))
-            .contentShape(Rectangle())
-            .onTapGesture { inputFocused = false }
-            .onAppear { scrollToBottom(proxy, animated: false) }
-            .onChange(of: messages.count) { _, _ in scrollToBottom(proxy) }
-            .onChange(of: pending.count) { _, _ in scrollToBottom(proxy) }
-            .onChange(of: inputFocused) { _, focused in
-                if focused { scrollToBottom(proxy) }
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.largeTitle)
-                .foregroundStyle(.tertiary)
-            Text("还没有消息，打个招呼吧")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 120)
-    }
-
-    private var composer: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("说点什么…", text: $draft, axis: .vertical)
-                    .lineLimit(1...4)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(
-                        Color(.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: 18)
-                    )
-                    .focused($inputFocused)
-                    .submitLabel(.send)
-
-                Button(action: send) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 30))
-                        .foregroundStyle(canSend ? Color.teal : Color(.tertiaryLabel))
+            .background(MCColor.page)
+            .overlay {
+                if rows.isEmpty && client?.isAwaitingReply != true {
+                    emptyState
                 }
-                .disabled(!canSend)
-                .accessibilityLabel("发送")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            if let error = client?.lastError {
-                Text(error)
-                    .font(.caption2)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 6)
+            .onAppear { scrollToBottom(proxy, animated: false) }
+            .onChange(of: messages.count) { _, _ in handleNewMessages(proxy) }
+            .onChange(of: pending.count) { _, _ in
+                if isAtBottom { scrollToBottom(proxy) }
             }
-        }
-        .background(Color(.systemBackground))
-    }
-
-    private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        draft = ""
-        Task { await client?.send(text) }
-    }
-
-    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
-        let target: AnyHashable?
-        if let last = pending.last {
-            target = AnyHashable("pending-\(last.clientMsgId)")
-        } else if let last = messages.last {
-            target = AnyHashable(last.seq)
-        } else {
-            target = nil
-        }
-        guard let target else { return }
-        if animated {
-            withAnimation(.easeOut(duration: 0.2)) {
-                proxy.scrollTo(target, anchor: .bottom)
+            .onChange(of: inputFocused) { _, focused in
+                if focused && isAtBottom { scrollToBottom(proxy) }
             }
-        } else {
-            proxy.scrollTo(target, anchor: .bottom)
+            .safeAreaInset(edge: .bottom, spacing: 0) { composer(proxy) }
         }
     }
 
-    // MARK: - Rows
+    private var bottomAnchor: some View {
+        Color.clear
+            .frame(height: 1)
+            .id("bottom")
+            .onAppear {
+                isAtBottom = true
+                hasUnread = false
+            }
+            .onDisappear { isAtBottom = false }
+    }
 
-    private func messageRow(_ message: Message) -> some View {
-        HStack(alignment: .bottom, spacing: 0) {
+    @ViewBuilder
+    private func rowView(_ row: ChatRow) -> some View {
+        switch row.content {
+        case .day(let label):
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(MCColor.textMuted)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, MCTheme.Space.l + MCTheme.Space.xs)
+                .accessibilityAddTraits(.isStaticText)
+        case .message(let message, let shape):
+            messageRow(message, shape: shape)
+        case .pending(let message, let shape):
+            pendingRow(message, shape: shape)
+        }
+    }
+
+    private func messageRow(_ message: Message, shape: ChatRow.RunShape) -> some View {
+        HStack(alignment: .bottom, spacing: MCTheme.Space.xs + MCTheme.Space.xxs) {
             if message.isBot {
-                bubble(message.text, isBot: true)
-                Spacer(minLength: 56)
+                if shape.isLast {
+                    BrandAvatar()
+                } else {
+                    Color.clear.frame(width: 28, height: 1)
+                }
+                bubble(message.text, isBot: true, shape: shape)
+                Spacer(minLength: 44)
             } else {
                 Spacer(minLength: 56)
-                bubble(message.text, isBot: false)
+                bubble(message.text, isBot: false, shape: shape)
             }
         }
         .frame(maxWidth: .infinity)
+        .padding(.top, shape.isFirst ? MCTheme.Space.xs : MCTheme.Space.xxs)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityLabel(for: message))
     }
 
-    private func bubble(_ text: String, isBot: Bool) -> some View {
+    private func accessibilityLabel(for message: Message) -> String {
+        let sender = message.isBot ? "大肥鱼" : "我"
+        return "\(sender)，\(ChatRowBuilder.timeText(message.createdAt))，\(message.text)"
+    }
+
+    private func bubble(_ text: String, isBot: Bool, shape: ChatRow.RunShape) -> some View {
         Text(text)
             .font(.body)
-            .foregroundStyle(isBot ? Color.primary : Color.white)
-            .padding(.horizontal, 12)
+            .lineSpacing(2)
+            .foregroundStyle(isBot ? MCColor.text : MCColor.outgoingText)
+            .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .background(
-                isBot ? Color(.systemBackground) : Color.teal,
-                in: RoundedRectangle(cornerRadius: 16)
+                bubbleShape(isBot: isBot, shape: shape)
+                    .fill(isBot ? MCColor.surfaceRaised : MCColor.outgoingBubble)
             )
+            .overlay {
+                if isBot {
+                    bubbleShape(isBot: isBot, shape: shape)
+                        .stroke(MCColor.line, lineWidth: 0.5)
+                }
+            }
             .textSelection(.enabled)
+            .contextMenu {
+                Button {
+                    UIPasteboard.general.string = text
+                } label: {
+                    Label("复制", systemImage: "doc.on.doc")
+                }
+            }
     }
 
-    private func pendingRow(_ message: PendingMessage) -> some View {
-        HStack(alignment: .bottom, spacing: 6) {
+    private func bubbleShape(isBot: Bool, shape: ChatRow.RunShape) -> UnevenRoundedRectangle {
+        let loose = MCTheme.Radius.l
+        let tight = MCTheme.Radius.tucked
+
+        if isBot {
+            return UnevenRoundedRectangle(
+                topLeadingRadius: shape.isFirst ? loose : tight,
+                bottomLeadingRadius: shape.isLast ? loose : tight,
+                bottomTrailingRadius: loose,
+                topTrailingRadius: loose,
+                style: .continuous
+            )
+        }
+
+        return UnevenRoundedRectangle(
+            topLeadingRadius: loose,
+            bottomLeadingRadius: loose,
+            bottomTrailingRadius: shape.isLast ? loose : tight,
+            topTrailingRadius: shape.isFirst ? loose : tight,
+            style: .continuous
+        )
+    }
+
+    private func pendingRow(_ message: PendingMessage, shape: ChatRow.RunShape) -> some View {
+        HStack(alignment: .bottom, spacing: MCTheme.Space.xs) {
             Spacer(minLength: 56)
+
             if message.isFailed {
                 Button {
                     client?.retryPending()
                 } label: {
                     Image(systemName: "exclamationmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.red)
+                        .font(.system(size: 18))
+                        .foregroundStyle(MCColor.danger)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel("重试发送")
+                .buttonStyle(.plain)
+                .accessibilityLabel("发送失败，重试")
             } else {
                 ProgressView()
                     .controlSize(.mini)
+                    .frame(width: 20, height: 44)
+                    .accessibilityHidden(true)
             }
+
             Text(message.text)
                 .font(.body)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
+                .lineSpacing(2)
+                .foregroundStyle(MCColor.outgoingText)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .background(
-                    Color.teal.opacity(message.isFailed ? 0.5 : 0.7),
-                    in: RoundedRectangle(cornerRadius: 16)
+                    bubbleShape(isBot: false, shape: shape)
+                        .fill(MCColor.outgoingBubble)
                 )
+                .contextMenu {
+                    if message.isFailed {
+                        Button {
+                            client?.retryPending()
+                        } label: {
+                            Label("重新发送", systemImage: "arrow.clockwise")
+                        }
+                    }
+                    Button(role: .destructive) {
+                        client?.discardPending(clientMsgId: message.clientMsgId)
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                    }
+                }
         }
         .frame(maxWidth: .infinity)
+        .padding(.top, shape.isFirst ? MCTheme.Space.xs : MCTheme.Space.xxs)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(message.isFailed ? "未发送" : "发送中")，\(message.text)")
     }
 
-    private func showsTime(at index: Int) -> Bool {
-        guard index > 0 else { return true }
-        return messages[index].createdAt.timeIntervalSince(messages[index - 1].createdAt) > 300
+    private var emptyState: some View {
+        VStack(spacing: MCTheme.Space.m) {
+            ZStack {
+                Circle()
+                    .fill(MCColor.accent.opacity(0.12))
+                    .frame(width: 72, height: 72)
+                Image(systemName: "fish.fill")
+                    .font(.system(size: 30, weight: .medium))
+                    .foregroundStyle(MCColor.accent)
+            }
+
+            Text("大肥鱼")
+                .font(.system(.title2, design: .serif))
+                .foregroundStyle(MCColor.text)
+
+            Text("消息只保存在这台设备上，随时开始聊吧")
+                .font(.callout)
+                .foregroundStyle(MCColor.textMuted)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, MCTheme.Space.xxl)
+        .padding(.bottom, 56)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
     }
 
-    private func timeSeparator(_ date: Date) -> some View {
-        Text(timeText(date))
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity)
+    // MARK: - Composer
+
+    private func composer(_ proxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 0) {
+            if !isAtBottom {
+                HStack {
+                    Spacer()
+                    jumpButton(proxy)
+                }
+                .padding(.horizontal, MCTheme.Space.l)
+                .padding(.top, MCTheme.Space.s)
+            }
+
+            if let error = client?.lastError, !error.isEmpty {
+                errorBanner(error)
+            }
+
+            HStack(alignment: .bottom, spacing: MCTheme.Space.s) {
+                inputField
+                sendButton
+            }
+            .padding(.horizontal, MCTheme.Space.l)
+            .padding(.vertical, MCTheme.Space.m)
+        }
+        .background(MCColor.surface)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(MCColor.line)
+                .frame(height: 0.5)
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: sendTick)
+        .sensoryFeedback(.error, trigger: failedCount) { old, new in
+            new > old
+        }
     }
 
-    private func timeText(_ date: Date) -> String {
-        let calendar = Calendar.current
-        let time = date.formatted(.dateTime.hour().minute())
-        if calendar.isDateInToday(date) { return time }
-        if calendar.isDateInYesterday(date) { return "昨天 \(time)" }
-        return date.formatted(.dateTime.month().day()) + " " + time
+    private var inputField: some View {
+        TextField("说点什么…", text: $draft, axis: .vertical)
+            .lineLimit(1...5)
+            .font(.body)
+            .padding(.horizontal, MCTheme.Space.m)
+            .padding(.vertical, MCTheme.Space.s + MCTheme.Space.xxs)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(MCColor.surfaceRaised)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(inputFocused ? MCColor.accent : MCColor.line, lineWidth: inputFocused ? 1.5 : 1)
+            )
+            .focused($inputFocused)
+            .submitLabel(.send)
+            .onSubmit(send)
+    }
+
+    private var sendButton: some View {
+        Button(action: send) {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(canSend ? MCColor.accentContrast : MCColor.textMuted)
+                .frame(width: 44, height: 44)
+                .background(
+                    Circle()
+                        .fill(canSend ? MCColor.accent : MCColor.surfaceRaised)
+                )
+                .overlay(
+                    Circle()
+                        .stroke(canSend ? Color.clear : MCColor.line, lineWidth: 1)
+                )
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(!canSend)
+        .accessibilityLabel("发送")
+    }
+
+    private func jumpButton(_ proxy: ScrollViewProxy) -> some View {
+        Button {
+            hasUnread = false
+            scrollToBottom(proxy)
+        } label: {
+            HStack(spacing: MCTheme.Space.xs + MCTheme.Space.xxs) {
+                Image(systemName: "arrow.down")
+                Text(hasUnread ? "新消息" : "回到底部")
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(MCColor.text)
+            .padding(.horizontal, MCTheme.Space.m)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(MCColor.surfaceRaised))
+            .overlay(Capsule().stroke(MCColor.line, lineWidth: 1))
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityLabel(hasUnread ? "有新消息，回到底部" : "回到底部")
+    }
+
+    private func errorBanner(_ message: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: MCTheme.Space.s) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.caption)
+            Text(message)
+                .font(.caption)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if failedCount > 0 {
+                Button("重试") {
+                    client?.retryPending()
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.plain)
+            }
+        }
+        .foregroundStyle(MCColor.danger)
+        .padding(.horizontal, MCTheme.Space.l)
+        .padding(.vertical, MCTheme.Space.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MCColor.danger.opacity(0.10))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Status
 
-    private func statusLine(_ state: GatewayClient.ConnectionState) -> some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(statusColor(state))
-                .frame(width: 6, height: 6)
-            Text(statusText(state))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+    @ViewBuilder
+    private var statusView: some View {
+        if let state = client?.state {
+            switch state {
+            case .connected:
+                Circle()
+                    .fill(MCColor.success)
+                    .frame(width: 5, height: 5)
+                    .accessibilityLabel("已连接")
+            case .connecting:
+                Text("连接中")
+                    .font(.caption2)
+                    .foregroundStyle(MCColor.textMuted)
+            case .failed:
+                Text("离线")
+                    .font(.caption2)
+                    .foregroundStyle(MCColor.danger)
+            case .idle:
+                EmptyView()
+            }
         }
     }
 
-    private func statusText(_ state: GatewayClient.ConnectionState) -> String {
-        switch state {
-        case .idle: return "未连接"
-        case .connecting: return "连接中…"
-        case .connected: return "已连接"
-        case .failed: return "连接失败"
+    // MARK: - Actions
+
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        sendTick += 1
+        inputFocused = true
+        Task { await client?.send(text) }
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        guard animated && !reduceMotion else {
+            proxy.scrollTo("bottom", anchor: .bottom)
+            return
+        }
+        withAnimation(MCTheme.Motion.standard) {
+            proxy.scrollTo("bottom", anchor: .bottom)
         }
     }
 
-    private func statusColor(_ state: GatewayClient.ConnectionState) -> Color {
-        switch state {
-        case .idle: return .gray
-        case .connecting: return .orange
-        case .connected: return .green
-        case .failed: return .red
+    private func handleNewMessages(_ proxy: ScrollViewProxy) {
+        if isAtBottom {
+            scrollToBottom(proxy)
+        } else {
+            hasUnread = true
         }
+        announceLatestIfNeeded()
+    }
+
+    private func announceLatestIfNeeded() {
+        guard scenePhase == .active, UIAccessibility.isVoiceOverRunning else { return }
+        guard let last = messages.last, last.isBot else { return }
+        AccessibilityNotification.Announcement("大肥鱼：\(last.text)").post()
     }
 }
 

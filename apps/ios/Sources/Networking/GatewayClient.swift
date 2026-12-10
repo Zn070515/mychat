@@ -14,6 +14,9 @@ final class GatewayClient {
 
     private(set) var state: ConnectionState = .idle
     private(set) var lastError: String?
+    /// True between an accepted send and the next bot message; drives the
+    /// local typing hint until the protocol grows a real typing event.
+    private(set) var isAwaitingReply = false
 
     private let modelContext: ModelContext
     private let session: URLSession
@@ -27,6 +30,7 @@ final class GatewayClient {
     private var reconnectAttempt = 0
     private var pendingSends: [PendingSend] = []
     private var isFlushing = false
+    private var replyTimeoutTask: Task<Void, Never>?
 
     private struct PendingSend {
         let clientMsgId: String
@@ -51,6 +55,7 @@ final class GatewayClient {
                 if self.state != .connected {
                     self.state = .connected
                 }
+                self.lastError = nil
                 await self.flushPending()
             }
         }
@@ -58,8 +63,16 @@ final class GatewayClient {
     }
 
     func start() {
+        guard AppConfig.isConfigured else {
+            let message = "未配置网关地址（请在 Config.xcconfig.local 填写 API_HOST）"
+            state = .failed(message)
+            lastError = message
+            return
+        }
         guard ClientIdentity.shared != nil else {
-            state = .failed("缺少客户端证书（此安装包未注入 client.p12）")
+            let message = "缺少客户端证书（此安装包未注入 client.p12）"
+            state = .failed(message)
+            lastError = message
             return
         }
         if state == .connected || state == .connecting {
@@ -78,6 +91,9 @@ final class GatewayClient {
         receiveTask = nil
         heartbeatTask?.cancel()
         heartbeatTask = nil
+        replyTimeoutTask?.cancel()
+        replyTimeoutTask = nil
+        isAwaitingReply = false
         ws?.cancel(with: .goingAway, reason: nil)
         ws = nil
         state = .idle
@@ -112,6 +128,18 @@ final class GatewayClient {
             saveContext()
         }
         Task { await flushPending() }
+    }
+
+    /// Removes one queued message. Used for a failed head that the user does
+    /// not want to retry, which otherwise blocks the FIFO queue.
+    func discardPending(clientMsgId: String) {
+        pendingSends.removeAll { $0.clientMsgId == clientMsgId }
+        removePending(clientMsgId: clientMsgId)
+        if pendingSends.isEmpty {
+            lastError = nil
+        } else {
+            Task { await flushPending() }
+        }
     }
 
     private func loadPendingFromStore() {
@@ -215,6 +243,9 @@ final class GatewayClient {
                 let event = try decoder.decode(MessageCreatedEvent.self, from: data)
                 guard event.type == "message.created" else { continue }
                 insert(event.message)
+                if event.message.sender == "bot" {
+                    clearAwaitingReply()
+                }
                 if event.message.sender == "bot", isRecent(event.message.created_at) {
                     LocalNotifier.shared.notify()
                 }
@@ -287,12 +318,64 @@ final class GatewayClient {
                 removePending(clientMsgId: pending.clientMsgId)
                 pendingSends.removeFirst()
                 lastError = nil
+                markAwaitingReply()
             } catch {
                 markPendingFailed(clientMsgId: pending.clientMsgId)
-                lastError = "发送失败：\(error.localizedDescription)"
+                lastError = friendlySendError(error)
                 return
             }
         }
+    }
+
+    // MARK: - Reply state
+
+    private func markAwaitingReply() {
+        isAwaitingReply = true
+        replyTimeoutTask?.cancel()
+        replyTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(45))
+            guard !Task.isCancelled else { return }
+            self?.isAwaitingReply = false
+        }
+    }
+
+    private func clearAwaitingReply() {
+        replyTimeoutTask?.cancel()
+        replyTimeoutTask = nil
+        isAwaitingReply = false
+    }
+
+    /// Map transport failures to one actionable Chinese sentence. Raw
+    /// `localizedDescription` leaks English framework text into the composer.
+    private func friendlySendError(_ error: Error) -> String {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .notConnectedToInternet, .networkConnectionLost:
+                return "网络不可用，恢复后会自动重发"
+            case .timedOut:
+                return "网络较慢，消息还没发出去"
+            case .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+                return "连不上网关，恢复后会自动重发"
+            case .secureConnectionFailed, .serverCertificateUntrusted,
+                 .clientCertificateRejected, .clientCertificateRequired:
+                return "安全连接失败，请检查设备证书"
+            default:
+                return "发送失败，可点重试"
+            }
+        }
+
+        if let gateway = error as? GatewayError {
+            switch gateway {
+            case .http(let code) where (400..<500).contains(code):
+                return "网关拒绝了这条消息（\(code)）"
+            case .http(let code):
+                return "网关暂时不可用（\(code)）"
+            case .invalidResponse:
+                return "网关响应异常，请稍后重试"
+            }
+        }
+
+        return "发送失败，可点重试"
     }
 
     private func cursor() -> Int {

@@ -11,6 +11,9 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
     static let fixedBody = "大肥鱼给你发来了一条新消息。"
 
     private var configured = false
+    /// While the conversation is on screen a banner would just repeat what the
+    /// user is already reading.
+    var isConversationVisible = false
 
     func configure() {
         guard !configured else { return }
@@ -27,6 +30,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = "MyChat"
         content.body = Self.fixedBody
         content.sound = .default
+        content.threadIdentifier = "main"
         let request = UNNotificationRequest(
             identifier: UUID().uuidString,
             content: content,
@@ -39,6 +43,7 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+        let visible = await MainActor.run { isConversationVisible }
+        return visible ? [] : [.banner, .sound, .list]
     }
 }
