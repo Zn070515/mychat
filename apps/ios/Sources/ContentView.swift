@@ -147,5 +147,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .modelContainer(for: Message.self, TestRecord.self, inMemory: true)
+        .modelContainer(for: [Message.self, TestRecord.self], inMemory: true)
 }
