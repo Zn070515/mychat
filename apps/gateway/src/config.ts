@@ -4,6 +4,7 @@ export interface GatewayConfig {
   gatewayToken: string;
   onebotAccessToken: string;
   dbPath: string;
+  companionBaseUrl: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig {
@@ -26,6 +27,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
   }
 
   const dbPath = env.MYCHAT_DB_PATH?.trim() || "./data/mychat.db";
+  const companionBaseUrl = env.COMPANION_BASE_URL?.trim() || "http://127.0.0.1:18090";
 
-  return { host, port, gatewayToken, onebotAccessToken, dbPath };
+  return { host, port, gatewayToken, onebotAccessToken, dbPath, companionBaseUrl };
 }

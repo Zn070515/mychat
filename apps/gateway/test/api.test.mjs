@@ -130,3 +130,59 @@ test("long text is rejected with INVALID_REQUEST", async () => {
     await s.close();
   }
 });
+
+test("POST /v1/delivery/ack records runtime acceptance and reply", async () => {
+  const s = setup();
+  try {
+    const sent = await s.app.inject({
+      method: "POST",
+      url: "/v1/messages",
+      headers: auth,
+      payload: { client_msg_id: "c-ack", conversation_id: "main", type: "text", text: "你好" }
+    });
+    const seq = sent.json().message.seq;
+
+    const accepted = await s.app.inject({
+      method: "POST",
+      url: "/v1/delivery/ack",
+      headers: auth,
+      payload: { seq, state: "accepted" }
+    });
+    assert.equal(accepted.statusCode, 200);
+    assert.equal(s.store.outboxItem(seq).runtime_state, "accepted");
+
+    const replied = await s.app.inject({
+      method: "POST",
+      url: "/v1/delivery/ack",
+      headers: auth,
+      payload: { seq, state: "replied" }
+    });
+    assert.equal(replied.statusCode, 200);
+    assert.equal(s.store.outboxItem(seq).runtime_state, "replied");
+  } finally {
+    await s.close();
+  }
+});
+
+test("POST /v1/delivery/ack rejects unknown seq and invalid state", async () => {
+  const s = setup();
+  try {
+    const unknown = await s.app.inject({
+      method: "POST",
+      url: "/v1/delivery/ack",
+      headers: auth,
+      payload: { seq: 999, state: "accepted" }
+    });
+    assert.equal(unknown.statusCode, 404);
+
+    const invalid = await s.app.inject({
+      method: "POST",
+      url: "/v1/delivery/ack",
+      headers: auth,
+      payload: { seq: 1, state: "delivered" }
+    });
+    assert.equal(invalid.statusCode, 400);
+  } finally {
+    await s.close();
+  }
+});

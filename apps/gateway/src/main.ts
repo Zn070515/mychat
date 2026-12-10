@@ -1,3 +1,4 @@
+import { createCompanionClient } from "./companion.js";
 import { loadConfig } from "./config.js";
 import { buildServer } from "./server.js";
 import { openStore } from "./store/db.js";
@@ -9,7 +10,8 @@ import { installUpgradeRouter } from "./wsRouter.js";
 
 const config = loadConfig();
 const store = openStore({ path: config.dbPath });
-const app = buildServer({ store, gatewayToken: config.gatewayToken });
+const companion = createCompanionClient({ baseUrl: config.companionBaseUrl });
+const app = buildServer({ store, gatewayToken: config.gatewayToken, companion });
 
 let nextBotMessageId = 1;
 const clientHub = createClientWs({

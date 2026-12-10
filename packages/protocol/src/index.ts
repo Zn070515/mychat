@@ -43,6 +43,7 @@ export type ErrorCode =
   | "UNAUTHORIZED"
   | "INVALID_REQUEST"
   | "CONFLICT_REPLAY"
+  | "COMPANION_UNAVAILABLE"
   | "INTERNAL";
 
 export interface ApiError {
