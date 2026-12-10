@@ -126,6 +126,9 @@ final class GatewayClient {
                 let event = try decoder.decode(MessageCreatedEvent.self, from: data)
                 guard event.type == "message.created" else { continue }
                 insert(event.message)
+                if event.message.sender == "bot", isRecent(event.message.created_at) {
+                    LocalNotifier.shared.notify()
+                }
                 reconnectAttempt = 0
                 if state != .connected { state = .connected }
                 if pendingSend != nil { await flushPending() }
@@ -198,6 +201,16 @@ final class GatewayClient {
         var descriptor = FetchDescriptor<Message>(sortBy: [SortDescriptor(\.seq, order: .reverse)])
         descriptor.fetchLimit = 1
         return (try? modelContext.fetch(descriptor).first)?.seq ?? 0
+    }
+
+    /// Avoid notifying for history replayed when the client reconnects.
+    private func isRecent(_ timestamp: String) -> Bool {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp) else {
+            return false
+        }
+        return Date().timeIntervalSince(date) < 120
     }
 
     private func insert(_ gateway: GatewayMessage) {

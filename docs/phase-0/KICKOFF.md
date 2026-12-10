@@ -10,7 +10,7 @@
 > **P0-08 通过**（本地 + ECS/WireGuard 热点 + ECS 全栈）：DSH + Aurabot 已迁到 ECS 常驻，经 OneBot v11 WS 完成私有文本双向消息，未登录 QQ。
 > **P0-09 / P0-10 通过**（本地 + ECS 全栈文本链路）：purpose 定时主动消息可达；客户端重连、gateway 重启、Aurabot 停机补发、双中断恢复均无重复/丢失。
 > **ECS 全栈已部署**：gateway + DSH + Aurabot 均 systemd enabled，gateway 只绑 `10.66.66.1:18080`；**P0-11 通过**（gateway ≈ 62 MiB，DSH+Aurabot ≈ 276 MiB，2C2G 可跑；完整 build 需 4 GB 或在本地构建）；**P0-06 部分通过**（iPhone 蜂窝 HTTP/握手；WS 待 App 或 `/test-ws`；校园以太网封 WireGuard）。
-> 正式产品方向：全部常驻 ECS 24/7，本地只做开发/验证。客户端接入改为 **公网 8443 自签 TLS + 证书固定 + 客户端证书无感鉴权**（ADR-005/006，取代 ADR-000 的 WireGuard 方案与手填 token），WireGuard 降为开发/备用；**P0-03 通过**（日志/截图/崩溃导出；锁屏时截图为全黑，需先亮屏）；**P0-04 通过**（真机 UI 树/点击/输入/发送：`Hello` seq 30 → bot seq 31）；**P0-12 部分通过**（gitleaks/npm audit/端口扫描通过，Dependency Graph 待人工启用）；**24h soak 未执行**，以 ECS 6h 有界观测替代；P0-05/07、Bark 尚未验证；**P0-06 通过**（真机蜂窝经公网 8443 完成 App 端到端，mTLS + 证书固定，无 VPN、无 token）。
+> 正式产品方向：全部常驻 ECS 24/7，本地只做开发/验证。客户端接入改为 **公网 8443 自签 TLS + 证书固定 + 客户端证书无感鉴权**（ADR-005/006，取代 ADR-000 的 WireGuard 方案与手填 token），WireGuard 降为开发/备用；**P0-03 通过**（日志/截图/崩溃导出；锁屏时截图为全黑，需先亮屏）；**P0-04 通过**（真机 UI 树/点击/输入/发送：`Hello` seq 30 → bot seq 31）；**P0-12 部分通过**（gitleaks/npm audit/端口扫描通过，Dependency Graph 待人工启用）；**24h soak 未执行**，以 ECS 6h 有界观测替代；P0-05 待做；**P0-07 失败并降级**（用户拒绝 Bark，改为前台/存活期本地通知；离线通知红项，阻塞 Phase 1 的离线提醒）；**P0-06 通过**（真机蜂窝经公网 8443 完成 App 端到端，mTLS + 证书固定，无 VPN、无 token）。
 > 证据见 `acceptance/wave-a-local.md`、`acceptance/P0-01.md`、`acceptance/P0-02.md`、`acceptance/P0-06.md`、`acceptance/P0-08.md`、`acceptance/P0-09.md`、`acceptance/P0-10.md`、`acceptance/P0-11.md`、`acceptance/dsh-p1-patches.md`、`../infra/ecs/DEPLOY.md`。
 
 ---
