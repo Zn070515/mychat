@@ -191,8 +191,8 @@ struct ContentView: View {
     @ViewBuilder
     private func messageContent(_ message: Message, shape: ChatRow.RunShape) -> some View {
         if let voice = message.voiceAttachment {
-            voiceBubble(
-                voice,
+            VoiceBubbleView(
+                attachment: voice,
                 durationMS: message.voiceDurationMS,
                 isBot: message.isBot,
                 shape: shape
@@ -202,49 +202,6 @@ struct ContentView: View {
         } else {
             bubble(message.text, isBot: message.isBot, shape: shape)
         }
-    }
-
-    @MainActor
-    private func voiceBubble(
-        _ attachment: GatewayAttachment,
-        durationMS: Int?,
-        isBot: Bool,
-        shape: ChatRow.RunShape
-    ) -> some View {
-        let playing = AudioPlaybackController.shared.playingAttachmentID == attachment.id
-        let seconds = max(1, (durationMS ?? 0) / 1000)
-        let title = durationMS == nil ? "语音消息" : "语音 \(seconds)s"
-
-        return Button {
-            Task { await AudioPlaybackController.shared.toggle(attachment) }
-        } label: {
-            HStack(spacing: MCTheme.Space.s) {
-                Image(systemName: playing ? "stop.fill" : "play.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 22, height: 22)
-                    .background(
-                        Circle().fill((isBot ? MCColor.text : MCColor.outgoingText).opacity(0.12))
-                    )
-
-                Text(playing ? "播放中…" : title)
-                    .font(.callout)
-            }
-            .foregroundStyle(isBot ? MCColor.text : MCColor.outgoingText)
-            .padding(.horizontal, MCTheme.Space.m)
-            .padding(.vertical, MCTheme.Space.s)
-            .background(
-                bubbleShape(isBot: isBot, shape: shape)
-                    .fill(isBot ? MCColor.surfaceRaised : MCColor.outgoingBubble)
-            )
-            .overlay {
-                if isBot {
-                    bubbleShape(isBot: isBot, shape: shape)
-                        .stroke(MCColor.line, lineWidth: 0.5)
-                }
-            }
-        }
-        .buttonStyle(PressableButtonStyle())
-        .accessibilityLabel("语音消息，\(seconds) 秒，\(playing ? "正在播放" : "轻点播放")")
     }
 
     private func mediaPlaceholder(
@@ -301,26 +258,7 @@ struct ContentView: View {
     }
 
     private func bubbleShape(isBot: Bool, shape: ChatRow.RunShape) -> UnevenRoundedRectangle {
-        let loose = MCTheme.Radius.l
-        let tight = MCTheme.Radius.tucked
-
-        if isBot {
-            return UnevenRoundedRectangle(
-                topLeadingRadius: shape.isFirst ? loose : tight,
-                bottomLeadingRadius: shape.isLast ? loose : tight,
-                bottomTrailingRadius: loose,
-                topTrailingRadius: loose,
-                style: .continuous
-            )
-        }
-
-        return UnevenRoundedRectangle(
-            topLeadingRadius: loose,
-            bottomLeadingRadius: loose,
-            bottomTrailingRadius: shape.isLast ? loose : tight,
-            topTrailingRadius: shape.isFirst ? loose : tight,
-            style: .continuous
-        )
+        UnevenRoundedRectangle.chat(isBot: isBot, shape: shape)
     }
 
     private func pendingRow(_ message: PendingMessage, shape: ChatRow.RunShape) -> some View {
