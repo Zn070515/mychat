@@ -29,6 +29,7 @@ final class MemoryViewModel {
     }
 
     func load(force: Bool = false) async {
+        if isLoading { return }
         if !force, let lastUpdated, Date().timeIntervalSince(lastUpdated) < cacheLifetime {
             return
         }

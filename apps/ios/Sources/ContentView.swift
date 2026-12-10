@@ -43,6 +43,7 @@ struct ContentView: View {
                     }
                 }
         }
+        .toolbar(inputFocused ? .hidden : .visible, for: .tabBar)
         .onAppear {
             if client == nil {
                 client = GatewayClient(modelContext: modelContext)

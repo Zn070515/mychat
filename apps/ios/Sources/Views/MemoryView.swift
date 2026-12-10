@@ -37,6 +37,10 @@ struct MemoryView: View {
             .background(MCColor.page)
             .refreshable { await model.load(force: true) }
             .task { await model.load() }
+            .onAppear {
+                // Tab switches keep the view alive; honour the 30s TTL here.
+                Task { await model.load() }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -200,6 +204,12 @@ struct MemoryView: View {
                         }
                     }
                 }
+
+                if model.memories.count >= 50 {
+                    Text("已显示最近 50 条")
+                        .font(.caption2)
+                        .foregroundStyle(MCColor.textMuted)
+                }
             }
         }
     }
@@ -226,7 +236,23 @@ struct MemoryView: View {
         }
         .padding(.vertical, MCTheme.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(memoryLabel(fact))
+    }
+
+    private func memoryLabel(_ fact: MemoryFact) -> String {
+        var parts: [String] = []
+        if let day = MemoryDate.text(fact.at) {
+            parts.append(day)
+        }
+        if let about = fact.aboutName, !about.isEmpty {
+            parts.append("关于\(about)")
+        }
+        parts.append(fact.text ?? "一条记忆")
+        if !fact.tags.isEmpty {
+            parts.append(fact.tags.prefix(2).joined(separator: "、"))
+        }
+        return parts.joined(separator: "，")
     }
 
     private func dateBlock(_ epoch: Double?) -> some View {
@@ -328,8 +354,7 @@ struct MemoryView: View {
                 emptyLine("人物墙还是空的。")
             } else {
                 LazyVGrid(
-                    columns: [GridItem(.flexible(), spacing: MCTheme.Space.m),
-                              GridItem(.flexible(), spacing: MCTheme.Space.m)],
+                    columns: [GridItem(.adaptive(minimum: 150), spacing: MCTheme.Space.m)],
                     spacing: MCTheme.Space.m
                 ) {
                     ForEach(sortedPeople) { person in
