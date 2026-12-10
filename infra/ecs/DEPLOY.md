@@ -6,7 +6,7 @@
 ## 0. 前置
 
 - ECS：Ubuntu 24.04，2 vCPU / 2 GB，公网 IP `<ECS_PUBLIC_IP>`。
-- 安全组入方向：**TCP 22**（SSH）、**UDP 51820**（WireGuard）；出方向允许 UDP 51820。
+- 安全组入方向：**TCP 22**（SSH）、**TCP 8443**（公网 TLS，ADR-005）、**UDP 51820**（WireGuard，开发/备用）；出方向允许 UDP 51820。
 - **不要关联网络 ACL**，除非你同时放行 TCP 22 与 UDP 51820 的入/出方向。实测：关联 ACL 后只放行 UDP 51820 会把 SSH 一起挡掉；被锁时用控制台 Workbench/VNC 恢复。
 - 文中 token 是占位符；Phase 0 用的测试 token 不要带到生产。
 
@@ -123,6 +123,43 @@ $env:MYCHAT_BASE='http://10.66.66.1:18080'
 $env:MYCHAT_TOKEN='<GATEWAY_TOKEN>'
 node infra/scripts/p0-08-chat.mjs
 ```
+
+## 6.1 公网 TLS 接入（ADR-005）
+
+客户端不再要求 WireGuard：nginx 在 `0.0.0.0:8443` 终止自签 TLS，只反代客户端协议到 `10.66.66.1:18080`；OneBot 与 DSH 管理面都不经过 nginx。
+
+```bash
+apt-get install -y nginx
+install -d -m 0755 /etc/mychat/tls
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  -subj '/CN=MyChat Gateway' \
+  -addext 'subjectAltName=IP:<ECS_PUBLIC_IP>,IP:10.66.66.1' \
+  -keyout /etc/mychat/tls/gateway.key -out /etc/mychat/tls/gateway.crt
+chmod 600 /etc/mychat/tls/gateway.key
+```
+
+`/etc/nginx/sites-available/mychat-gateway`（完整版见 `infra/nginx/mychat-gateway.conf`）：
+
+- `listen 8443 ssl;`，`TLSv1.2 TLSv1.3`
+- `location /v1/` → `proxy_pass http://10.66.66.1:18080;`，带 WebSocket upgrade 头，`proxy_read_timeout 3600s`
+- `location = /healthz` → 同上
+- `location /` → `return 404`（挡住 `/onebot/`）
+- `limit_req_zone ... rate=60r/m`，`/v1/` 与 `/healthz` 应用 burst 20；`client_max_body_size 20k`
+
+```bash
+ln -sf /etc/nginx/sites-available/mychat-gateway /etc/nginx/sites-enabled/mychat-gateway
+nginx -t && systemctl reload nginx
+curl -k https://127.0.0.1:8443/healthz          # {"status":"ok","protocol":"v0"}
+curl -k -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8443/onebot/v11/ws   # 404
+```
+
+公网验证（未开 VPN）：
+
+```bash
+curl -k https://<ECS_PUBLIC_IP>:8443/healthz
+```
+
+App 侧内置 `gateway.crt` 的 DER 版本（`apps/ios/Resources/gateway.cer`），由 `PinnedSessionDelegate` 做叶子证书字节比对。**重新生成证书后必须同步更新该文件并重新出 IPA。**
 
 ## 7. 网络排障（重要）
 
