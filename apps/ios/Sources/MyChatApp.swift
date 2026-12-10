@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 @main
@@ -8,5 +9,6 @@ struct MyChatApp: App {
         WindowGroup {
             ContentView()
         }
+        .modelContainer(for: TestRecord.self)
     }
 }
