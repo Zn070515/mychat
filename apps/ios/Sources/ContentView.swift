@@ -169,8 +169,8 @@ struct ContentView: View {
 
     private func accessibilityLabel(for message: Message) -> String {
         let sender = message.isBot ? "大肥鱼" : "我"
-        if let voice = message.voiceAttachment {
-            let seconds = max(1, (voice.durationMS ?? 0) / 1000)
+        if message.voiceAttachment != nil {
+            let seconds = max(1, (message.voiceDurationMS ?? 0) / 1000)
             return "\(sender)，语音消息，\(seconds) 秒"
         }
         if message.hasImageSegment {
@@ -191,7 +191,12 @@ struct ContentView: View {
     @ViewBuilder
     private func messageContent(_ message: Message, shape: ChatRow.RunShape) -> some View {
         if let voice = message.voiceAttachment {
-            voiceBubble(voice, isBot: message.isBot, shape: shape)
+            voiceBubble(
+                voice,
+                durationMS: message.voiceDurationMS,
+                isBot: message.isBot,
+                shape: shape
+            )
         } else if message.hasImageSegment {
             mediaPlaceholder("图片消息", isBot: message.isBot, shape: shape)
         } else {
@@ -202,12 +207,13 @@ struct ContentView: View {
     @MainActor
     private func voiceBubble(
         _ attachment: GatewayAttachment,
+        durationMS: Int?,
         isBot: Bool,
         shape: ChatRow.RunShape
     ) -> some View {
         let playing = AudioPlaybackController.shared.playingAttachmentID == attachment.id
-        let seconds = max(1, (attachment.durationMS ?? 0) / 1000)
-        let title = attachment.durationMS == nil ? "语音消息" : "语音 \(seconds)s"
+        let seconds = max(1, (durationMS ?? 0) / 1000)
+        let title = durationMS == nil ? "语音消息" : "语音 \(seconds)s"
 
         return Button {
             Task { await AudioPlaybackController.shared.toggle(attachment) }

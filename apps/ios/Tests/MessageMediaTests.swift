@@ -16,7 +16,7 @@ final class MessageMediaTests: XCTestCase {
 
         XCTAssertEqual(message.storedSegments.first?.kind, "voice")
         XCTAssertEqual(message.voiceAttachment?.id, "att_1")
-        XCTAssertEqual(message.voiceAttachment?.durationMS, 3200)
+        XCTAssertEqual(message.voiceDurationMS, 3200)
         XCTAssertFalse(message.hasImageSegment)
     }
 

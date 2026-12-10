@@ -95,6 +95,11 @@ final class Message {
         return storedAttachments.first(where: { $0.id == attachmentID })
     }
 
+    /// Duration lives on the voice segment, not on the attachment metadata.
+    var voiceDurationMS: Int? {
+        storedSegments.first(where: { $0.kind == "voice" })?.durationMS
+    }
+
     var hasImageSegment: Bool {
         storedSegments.contains { $0.kind == "image" || $0.kind == "sticker" }
     }
