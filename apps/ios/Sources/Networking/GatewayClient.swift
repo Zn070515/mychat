@@ -14,7 +14,6 @@ final class GatewayClient {
 
     private(set) var state: ConnectionState = .idle
     private(set) var lastError: String?
-    var token: String?
 
     private let modelContext: ModelContext
     private let session: URLSession
@@ -42,19 +41,11 @@ final class GatewayClient {
             delegate: PinnedSessionDelegate.shared,
             delegateQueue: nil
         )
-        self.token = KeychainStore.load()
-    }
-
-    func saveToken(_ value: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        KeychainStore.save(trimmed)
-        token = trimmed
     }
 
     func start() {
-        guard token?.isEmpty == false else {
-            state = .failed("请先设置 Gateway token")
+        guard ClientIdentity.shared != nil else {
+            state = .failed("缺少客户端证书（此安装包未注入 client.p12）")
             return
         }
         reconnectAttempt = 0
@@ -88,13 +79,8 @@ final class GatewayClient {
         ws?.cancel(with: .goingAway, reason: nil)
         ws = nil
 
-        guard let token, !token.isEmpty else {
-            state = .failed("请先设置 Gateway token")
-            return
-        }
         var components = URLComponents(url: AppConfig.webSocketURL, resolvingAgainstBaseURL: false)
         components?.queryItems = [
-            URLQueryItem(name: "access_token", value: token),
             URLQueryItem(name: "after", value: String(cursor()))
         ]
         guard let url = components?.url else {
@@ -166,14 +152,9 @@ final class GatewayClient {
 
     private func flushPending() async {
         guard let pending = pendingSend else { return }
-        guard let token, !token.isEmpty else {
-            lastError = "请先设置 Gateway token"
-            return
-        }
         var request = URLRequest(url: AppConfig.baseURL.appending(path: "/v1/messages"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try? encoder.encode(
             SendMessageRequest(
                 client_msg_id: pending.clientMsgId,

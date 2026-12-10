@@ -51,17 +51,12 @@ final class MyChatTests: XCTestCase {
         XCTAssertEqual(existing.count, 1)
     }
 
-    func testKeychainTokenRoundTrip() throws {
-        KeychainStore.delete()
-        KeychainStore.save("test-token")
-        let loaded = KeychainStore.load()
-        // Unsigned simulator builds have no application-identifier entitlement,
-        // so SecItemAdd returns errSecMissingEntitlement (-34018). The device
-        // build (signed by iLoader) exercises the real path.
-        try XCTSkipIf(loaded == nil, "Keychain unavailable in unsigned simulator build")
-        XCTAssertEqual(loaded, "test-token")
-        KeychainStore.delete()
-        XCTAssertNil(KeychainStore.load())
+    func testClientIdentityIsBundled() throws {
+        // The p12 contains a private key, so it is injected locally after the
+        // CI build and is intentionally absent from the committed bundle.
+        let url = Bundle.main.url(forResource: "client", withExtension: "p12")
+        try XCTSkipIf(url == nil, "client.p12 is injected locally, not in CI builds")
+        XCTAssertNotNil(url.flatMap { try? Data(contentsOf: $0) })
     }
 
     func testPinnedCertificateIsBundled() {

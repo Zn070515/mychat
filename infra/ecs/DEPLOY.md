@@ -161,6 +161,45 @@ curl -k https://<ECS_PUBLIC_IP>:8443/healthz
 
 App 侧内置 `gateway.crt` 的 DER 版本（`apps/ios/Resources/gateway.cer`），由 `PinnedSessionDelegate` 做叶子证书字节比对。**重新生成证书后必须同步更新该文件并重新出 IPA。**
 
+## 6.2 客户端证书（无感鉴权，ADR-006）
+
+服务端签发客户端证书（CA key `0600`，只在 ECS）：
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  -subj '/CN=MyChat Client CA' \
+  -keyout /etc/mychat/tls/client-ca.key -out /etc/mychat/tls/client-ca.crt
+
+openssl req -newkey rsa:2048 -nodes -subj '/CN=mychat-ios' \
+  -keyout /tmp/client.key -out /tmp/client.csr
+openssl x509 -req -in /tmp/client.csr -CA /etc/mychat/tls/client-ca.crt \
+  -CAkey /etc/mychat/tls/client-ca.key -CAcreateserial -days 3650 -out /tmp/client.crt
+openssl pkcs12 -export -inkey /tmp/client.key -in /tmp/client.crt \
+  -name mychat-ios -passout pass:mychat -out /tmp/client.p12
+rm -f /tmp/client.key /tmp/client.csr /tmp/client.crt
+```
+
+把 `/tmp/client.p12` 取回本地 `artifacts/`（gitignored），并立即从 ECS 删除。nginx 配置要求：
+
+- `ssl_client_certificate /etc/mychat/tls/client-ca.crt;`
+- `ssl_verify_client optional;`
+- `/v1/` 内 `if ($ssl_client_verify != SUCCESS) { return 403; }`
+- `/etc/mychat/nginx-auth.conf`（`0600`，不入库）：
+  ```nginx
+  proxy_set_header Authorization "Bearer <GATEWAY_TOKEN>";
+  ```
+  由部署脚本从 `gateway.env` 自动生成。
+
+CI 产出的 IPA **不含** p12；装真机前在本地注入：
+
+```powershell
+.\infra\scripts\inject-client-identity.ps1 `
+  -Ipa artifacts\P0-02\...\MyChat-unsigned.ipa `
+  -P12 artifacts\ecs\client.p12
+```
+
+然后用 iLoader 签名安装。App 不再要求输入 token。
+
 ## 7. 网络排障（重要）
 
 如果客户端 `wg show` 显示 `sent > 0`、`0 B received`，但 ECS `tcpdump -lni any udp port 51820` 收不到 148B 握手：

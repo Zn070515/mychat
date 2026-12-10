@@ -7,58 +7,23 @@ struct ContentView: View {
     @Query(sort: \Message.seq, order: .forward) private var messages: [Message]
 
     @State private var client: GatewayClient?
-    @State private var tokenInput = ""
     @State private var draft = ""
 
     var body: some View {
-        Group {
-            if client?.token?.isEmpty != false {
-                tokenSetup
-            } else {
-                chat
-            }
-        }
-        .onAppear {
-            if client == nil {
-                client = GatewayClient(modelContext: modelContext)
-            }
-            if client?.token?.isEmpty == false {
+        chat
+            .onAppear {
+                if client == nil {
+                    client = GatewayClient(modelContext: modelContext)
+                }
                 client?.start()
             }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                client?.start()
-            } else {
-                client?.stop()
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    client?.start()
+                } else {
+                    client?.stop()
+                }
             }
-        }
-    }
-
-    private var tokenSetup: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "fish.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.teal)
-            Text("MyChat")
-                .font(.largeTitle.bold())
-            Text("输入 Gateway token 开始")
-                .foregroundStyle(.secondary)
-            SecureField("Gateway token", text: $tokenInput)
-                .textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-            Button("保存并连接") {
-                client?.saveToken(tokenInput)
-                client?.start()
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(tokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            if let state = client?.state {
-                statusView(state)
-            }
-        }
-        .padding()
     }
 
     private var chat: some View {
