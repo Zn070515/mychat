@@ -1,0 +1,5 @@
+API_HOST = 10.66.66.1
+API_PORT = 18080
+
+// Optional local override; ignored by git.
+#include? "Config.xcconfig.local"

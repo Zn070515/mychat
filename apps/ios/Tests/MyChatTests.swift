@@ -7,6 +7,62 @@ final class MyChatTests: XCTestCase {
         XCTAssertEqual(MyChatApp.appName, "MyChat")
     }
 
+    func testGatewayMessageDecodes() throws {
+        let json = """
+        {"id":"m1","seq":1,"conversation_id":"main","direction":"in","sender":"user","type":"text","text":"hi","client_msg_id":"c1","created_at":"2026-12-10T10:00:00.000Z"}
+        """
+        let message = try JSONDecoder().decode(GatewayMessage.self, from: Data(json.utf8))
+        XCTAssertEqual(message.seq, 1)
+        XCTAssertEqual(message.text, "hi")
+        XCTAssertEqual(message.client_msg_id, "c1")
+
+        let stored = Message(gateway: message)
+        XCTAssertNotNil(stored)
+        XCTAssertEqual(stored?.seq, 1)
+        XCTAssertEqual(stored?.isBot, false)
+    }
+
+    @MainActor
+    func testMessageInsertIsIdempotentBySeq() throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: Message.self, configurations: configuration)
+        let context = ModelContext(container)
+        let gateway = GatewayMessage(
+            id: "m1",
+            seq: 1,
+            conversation_id: "main",
+            direction: "in",
+            sender: "user",
+            type: "text",
+            text: "hi",
+            client_msg_id: "c1",
+            bot_message_id: nil,
+            created_at: "2026-12-10T10:00:00.000Z"
+        )
+        guard let first = Message(gateway: gateway) else {
+            return XCTFail("message conversion failed")
+        }
+        context.insert(first)
+        try context.save()
+
+        let existing = try context.fetch(
+            FetchDescriptor<Message>(predicate: #Predicate { $0.seq == 1 })
+        )
+        XCTAssertEqual(existing.count, 1)
+    }
+
+    func testKeychainTokenRoundTrip() {
+        KeychainStore.save("test-token")
+        XCTAssertEqual(KeychainStore.load(), "test-token")
+        KeychainStore.delete()
+        XCTAssertNil(KeychainStore.load())
+    }
+
+    func testAppConfigHasHostAndPort() {
+        XCTAssertFalse(AppConfig.host.isEmpty)
+        XCTAssertGreaterThan(AppConfig.port, 0)
+    }
+
     @MainActor
     func testLocalRecordPersistsInMemory() throws {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true)

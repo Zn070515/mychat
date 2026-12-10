@@ -9,6 +9,6 @@ struct MyChatApp: App {
         WindowGroup {
             ContentView()
         }
-        .modelContainer(for: TestRecord.self)
+        .modelContainer(for: Message.self, TestRecord.self)
     }
 }

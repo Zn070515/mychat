@@ -29,6 +29,7 @@ apps/ios/DerivedData/
 apps/ios/build/
 apps/ios/Payload/
 apps/ios/*.ipa
+apps/ios/Info.plist
 
 # OS
 .DS_Store

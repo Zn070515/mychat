@@ -18,13 +18,23 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+    configFiles:
+      Debug: Config.xcconfig
+      Release: Config.xcconfig
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: MyChat
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        API_HOST: $(API_HOST)
+        API_PORT: $(API_PORT)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zn070515.mychat
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_CFBundleDisplayName: MyChat
+        GENERATE_INFOPLIST_FILE: NO
     scheme:
       testTargets:
         - MyChatTests
