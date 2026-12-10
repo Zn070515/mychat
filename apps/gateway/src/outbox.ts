@@ -5,7 +5,15 @@ export interface OutboxFlusherOptions {
   store: Store;
   sendToOneBot: (event: unknown) => number;
   intervalMs?: number;
+  now?: () => number;
   log?: (message: string) => void;
+}
+
+const RETRY_BASE_MS = 1_000;
+const RETRY_MAX_MS = 30_000;
+
+function retryDelayMs(attempts: number): number {
+  return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.max(0, attempts));
 }
 
 export interface OutboxFlusher {
@@ -15,7 +23,7 @@ export interface OutboxFlusher {
 }
 
 export function createOutboxFlusher(options: OutboxFlusherOptions): OutboxFlusher {
-  const { store, sendToOneBot, intervalMs = 1000, log = () => {} } = options;
+  const { store, sendToOneBot, intervalMs = 1000, now = Date.now, log = () => {} } = options;
   let timer: NodeJS.Timeout | undefined;
   let flushing = false;
 
@@ -25,7 +33,7 @@ export function createOutboxFlusher(options: OutboxFlusherOptions): OutboxFlushe
     let sent = 0;
 
     try {
-      for (const item of store.pendingOutbox({ limit: 50 })) {
+      for (const item of store.pendingOutbox({ limit: 50, now: now() })) {
         const message = store.getMessage(item.seq);
         if (!message) {
           store.markOutboxFailed(item.seq, "message missing");
@@ -37,6 +45,9 @@ export function createOutboxFlusher(options: OutboxFlusherOptions): OutboxFlushe
           store.markOutboxSent(item.seq);
           sent += 1;
         } else {
+          const delay = retryDelayMs(item.attempts);
+          store.markOutboxRetry(item.seq, "no OneBot client", now() + delay);
+          log(`outbox seq=${item.seq} deferred ${delay}ms (no OneBot client)`);
           break;
         }
       }

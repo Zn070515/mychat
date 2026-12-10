@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { openStore } from "../dist/store/db.js";
 
 function withStore(fn) {
@@ -67,11 +68,68 @@ test("outbox moves from pending to sent", withStore(async (store) => {
   assert.equal(store.pendingOutbox().length, 0);
 }));
 
-test("the database uses WAL and schema version 1", withStore(async (store) => {
+test("outbox tracks transport and runtime delivery as separate facts", withStore(async (store) => {
+  const message = store.insertInbound({ clientMsgId: "c1", conversationId: "main", text: "你好" });
+
+  const initial = store.outboxItem(message.seq);
+  assert.equal(initial.transport_state, "pending");
+  assert.equal(initial.runtime_state, "unknown");
+
+  store.markOutboxSent(message.seq);
+  const transported = store.outboxItem(message.seq);
+  assert.equal(transported.transport_state, "sent");
+  assert.equal(transported.runtime_state, "unknown");
+
+  store.markOutboxRuntimeAccepted(message.seq, 1_700_000_000_000);
+  const accepted = store.outboxItem(message.seq);
+  assert.equal(accepted.runtime_state, "accepted");
+  assert.equal(accepted.runtime_acked_at, 1_700_000_000_000);
+
+  store.markOutboxRuntimeReplied(message.seq, 1_700_000_005_000);
+  assert.equal(store.outboxItem(message.seq).runtime_state, "replied");
+}));
+
+test("the database uses WAL and schema version 2", withStore(async (store) => {
   const info = store.info();
   assert.equal(info.journalMode, "wal");
-  assert.equal(info.userVersion, 1);
+  assert.equal(info.userVersion, 2);
 }));
+
+test("a version 1 database is migrated without losing transport state", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mychat-migrate-"));
+  const path = join(dir, "v1.db");
+
+  const legacy = new Database(path);
+  legacy.exec(`
+    CREATE TABLE messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL);
+    CREATE TABLE outbox (
+      seq INTEGER PRIMARY KEY,
+      state TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      next_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE inbox (key TEXT PRIMARY KEY, state TEXT NOT NULL, received_at TEXT NOT NULL);
+    INSERT INTO messages (seq, id) VALUES (1, 'm1');
+    INSERT INTO outbox (seq, state, attempts, last_error, next_at, created_at)
+      VALUES (1, 'sent', 2, NULL, 0, '2026-01-01T00:00:00.000Z');
+    PRAGMA user_version = 1;
+  `);
+  legacy.close();
+
+  const store = openStore({ path });
+  try {
+    assert.equal(store.info().userVersion, 2);
+    const item = store.outboxItem(1);
+    assert.equal(item.transport_state, "sent");
+    assert.equal(item.runtime_state, "unknown");
+    assert.equal(item.attempts, 2);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("a second store on the same path is rejected, and the lock is released", async () => {
   const dir = mkdtempSync(join(tmpdir(), "mychat-lock-"));

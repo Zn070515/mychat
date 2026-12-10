@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Message } from "@mychat/protocol";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS messages (
@@ -31,7 +31,14 @@ CREATE INDEX IF NOT EXISTS idx_messages_seq ON messages(seq);
 
 CREATE TABLE IF NOT EXISTS outbox (
   seq INTEGER PRIMARY KEY REFERENCES messages(seq),
+  -- Legacy aggregate kept for older readers; transport_state is authoritative.
   state TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'failed')),
+  transport_state TEXT NOT NULL DEFAULT 'pending'
+    CHECK (transport_state IN ('pending', 'sent', 'failed')),
+  -- Runtime acceptance is a separate fact from "written to the socket".
+  runtime_state TEXT NOT NULL DEFAULT 'unknown'
+    CHECK (runtime_state IN ('unknown', 'accepted', 'replied', 'failed')),
+  runtime_acked_at INTEGER,
   attempts INTEGER NOT NULL DEFAULT 0,
   last_error TEXT,
   next_at INTEGER NOT NULL,
@@ -68,10 +75,15 @@ export interface MessagePage {
 }
 
 export type OutboxState = "pending" | "sent" | "failed";
+export type TransportState = "pending" | "sent" | "failed";
+export type RuntimeState = "unknown" | "accepted" | "replied" | "failed";
 
 export interface OutboxItem {
   seq: number;
   state: OutboxState;
+  transport_state: TransportState;
+  runtime_state: RuntimeState;
+  runtime_acked_at: number | null;
   attempts: number;
   last_error: string | null;
   next_at: number;
@@ -89,9 +101,12 @@ export interface Store {
   getByClientMsgId(clientMsgId: string): Message | null;
   listMessages(options: { after?: number; limit?: number }): MessagePage;
   pendingOutbox(options?: { limit?: number; now?: number }): OutboxItem[];
+  outboxItem(seq: number): OutboxItem | null;
   markOutboxSent(seq: number): void;
   markOutboxRetry(seq: number, error: string, nextAt: number): void;
   markOutboxFailed(seq: number, error: string): void;
+  markOutboxRuntimeAccepted(seq: number, at?: number): void;
+  markOutboxRuntimeReplied(seq: number, at?: number): void;
   markInbox(key: string, state?: string): void;
   hasInbox(key: string): boolean;
   info(): StoreInfo;
@@ -141,6 +156,20 @@ function migrate(db: Database.Database): void {
   if (version === 0) {
     db.transaction(() => {
       db.exec(SCHEMA);
+      db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    })();
+    return;
+  }
+
+  if (version === 1) {
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE outbox ADD COLUMN transport_state TEXT NOT NULL DEFAULT 'pending';
+        ALTER TABLE outbox ADD COLUMN runtime_state TEXT NOT NULL DEFAULT 'unknown';
+        ALTER TABLE outbox ADD COLUMN runtime_acked_at INTEGER;
+        UPDATE outbox SET transport_state =
+          CASE state WHEN 'sent' THEN 'sent' WHEN 'failed' THEN 'failed' ELSE 'pending' END;
+      `);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -299,7 +328,8 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
       const now = options.now ?? Date.now();
       return db
         .prepare(
-          `SELECT seq, state, attempts, last_error, next_at
+          `SELECT seq, state, transport_state, runtime_state, runtime_acked_at,
+                  attempts, last_error, next_at
            FROM outbox
            WHERE state = 'pending' AND next_at <= ?
            ORDER BY seq ASC
@@ -308,18 +338,50 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
         .all(now, limit) as OutboxItem[];
     },
 
+    outboxItem(seq) {
+      const row = db
+        .prepare(
+          `SELECT seq, state, transport_state, runtime_state, runtime_acked_at,
+                  attempts, last_error, next_at
+           FROM outbox WHERE seq = ?`
+        )
+        .get(seq) as OutboxItem | undefined;
+      return row ?? null;
+    },
+
     markOutboxSent(seq) {
-      db.prepare("UPDATE outbox SET state = 'sent', last_error = NULL WHERE seq = ?").run(seq);
+      db.prepare(
+        "UPDATE outbox SET state = 'sent', transport_state = 'sent', last_error = NULL WHERE seq = ?"
+      ).run(seq);
     },
 
     markOutboxRetry(seq, error, nextAt) {
       db.prepare(
-        "UPDATE outbox SET attempts = attempts + 1, last_error = ?, next_at = ? WHERE seq = ?"
+        `UPDATE outbox
+         SET state = 'pending', transport_state = 'pending',
+             attempts = attempts + 1, last_error = ?, next_at = ?
+         WHERE seq = ?`
       ).run(error, nextAt, seq);
     },
 
     markOutboxFailed(seq, error) {
-      db.prepare("UPDATE outbox SET state = 'failed', last_error = ? WHERE seq = ?").run(error, seq);
+      db.prepare(
+        `UPDATE outbox
+         SET state = 'failed', transport_state = 'failed', last_error = ?
+         WHERE seq = ?`
+      ).run(error, seq);
+    },
+
+    markOutboxRuntimeAccepted(seq, at = Date.now()) {
+      db.prepare(
+        "UPDATE outbox SET runtime_state = 'accepted', runtime_acked_at = ? WHERE seq = ?"
+      ).run(at, seq);
+    },
+
+    markOutboxRuntimeReplied(seq, at = Date.now()) {
+      db.prepare(
+        "UPDATE outbox SET runtime_state = 'replied', runtime_acked_at = ? WHERE seq = ?"
+      ).run(at, seq);
     },
 
     markInbox(key, state = "processed") {
