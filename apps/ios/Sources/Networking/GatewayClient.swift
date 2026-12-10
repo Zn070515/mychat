@@ -41,6 +41,15 @@ final class GatewayClient {
             delegate: PinnedSessionDelegate.shared,
             delegateQueue: nil
         )
+        PinnedSessionDelegate.shared.onWebSocketOpen = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.reconnectAttempt = 0
+                if self.state != .connected {
+                    self.state = .connected
+                }
+            }
+        }
     }
 
     func start() {
