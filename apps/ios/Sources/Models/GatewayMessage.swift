@@ -5,6 +5,33 @@ struct GatewayDelivery: Codable, Sendable {
     let runtime: String
 }
 
+struct GatewaySegment: Codable, Sendable {
+    let kind: String
+    let text: String?
+    let attachmentID: String?
+    let durationMS: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case kind, text
+        case attachmentID = "attachment_id"
+        case durationMS = "duration_ms"
+    }
+}
+
+struct GatewayAttachment: Codable, Sendable {
+    let id: String
+    let kind: String
+    let mime: String
+    let size: Int
+    let url: String
+    let durationMS: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, mime, size, url
+        case durationMS = "duration_ms"
+    }
+}
+
 struct GatewayMessage: Codable, Sendable {
     let id: String
     let seq: Int
@@ -17,6 +44,8 @@ struct GatewayMessage: Codable, Sendable {
     let bot_message_id: String?
     let created_at: String
     let delivery: GatewayDelivery?
+    let segments: [GatewaySegment]?
+    let attachments: [GatewayAttachment]?
 }
 
 struct ServerEvent: Decodable, Sendable {
