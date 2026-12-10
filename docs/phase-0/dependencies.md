@@ -100,9 +100,9 @@ Slipway、XWinCode、SideTap、WebDriverAgent、Appium、NapCat、SnowLuma、Flu
 | gateway | systemd `enabled/active`，只绑 `10.66.66.1:18080`；约 62.2 MiB |
 | DSH + Aurabot | systemd `enabled/active`；约 275.7 MiB（峰值 354.7 MB）；常驻 ECS |
 | ECS 内存 | used 714 / 1740 MB；swap 0 |
-| 验证 | WireGuard 握手（Windows 经 iPhone 热点/蜂窝）；`healthz`；**ECS 全栈 P0-08** `bot[5]` 真实回包；gateway `outbound seq=5` |
+| 验证 | WireGuard 握手（Windows 经 iPhone 热点/蜂窝）；`healthz`；**ECS 全栈 P0-08** `bot[5]` 真实回包；**P0-09** 主动消息 `bot[18]`；**P0-10** 四项（seq 9 / 13 / 14→15 / 16→17） |
 | 构建 | 2C2G 完整 DSH build 会 OOM/swap；client libs 在 Windows 同一 commit 构建后 scp，native addon 在 ECS 构建；完整构建建议 4 GB |
-| 未验证 | iPhone 本机 WireGuard app；原以太网封 WireGuard 握手；P0-09/P0-10 在 ECS 全栈重跑；24h soak |
+| 未验证 | iPhone 本机 WireGuard app；原以太网封 WireGuard 握手；24h soak |
 | 原生模块 | `better-sqlite3@13.2.0`，`:memory:` `select 1` → `{"x":1}` |
 | 未验证 | Node 24 CI、iOS 编译、XcodeGen 生成、真机、Aurabot |
 
