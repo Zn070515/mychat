@@ -5,6 +5,7 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Message.seq, order: .forward) private var messages: [Message]
+    @Query(sort: \PendingMessage.createdAt, order: .forward) private var pending: [PendingMessage]
 
     @State private var client: GatewayClient?
     @State private var draft = ""
@@ -47,7 +48,7 @@ struct ContentView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 6) {
-                    if messages.isEmpty {
+                    if messages.isEmpty && pending.isEmpty {
                         emptyState
                     }
                     ForEach(Array(messages.enumerated()), id: \.element.seq) { index, message in
@@ -56,6 +57,10 @@ struct ContentView: View {
                         }
                         messageRow(message)
                             .id(message.seq)
+                    }
+                    ForEach(pending) { message in
+                        pendingRow(message)
+                            .id("pending-\(message.clientMsgId)")
                     }
                 }
                 .padding(.horizontal, 12)
@@ -68,6 +73,7 @@ struct ContentView: View {
             .onTapGesture { inputFocused = false }
             .onAppear { scrollToBottom(proxy, animated: false) }
             .onChange(of: messages.count) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: pending.count) { _, _ in scrollToBottom(proxy) }
             .onChange(of: inputFocused) { _, focused in
                 if focused { scrollToBottom(proxy) }
             }
@@ -138,13 +144,21 @@ struct ContentView: View {
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
-        guard let last = messages.last else { return }
+        let target: AnyHashable?
+        if let last = pending.last {
+            target = AnyHashable("pending-\(last.clientMsgId)")
+        } else if let last = messages.last {
+            target = AnyHashable(last.seq)
+        } else {
+            target = nil
+        }
+        guard let target else { return }
         if animated {
             withAnimation(.easeOut(duration: 0.2)) {
-                proxy.scrollTo(last.seq, anchor: .bottom)
+                proxy.scrollTo(target, anchor: .bottom)
             }
         } else {
-            proxy.scrollTo(last.seq, anchor: .bottom)
+            proxy.scrollTo(target, anchor: .bottom)
         }
     }
 
@@ -174,6 +188,35 @@ struct ContentView: View {
                 in: RoundedRectangle(cornerRadius: 16)
             )
             .textSelection(.enabled)
+    }
+
+    private func pendingRow(_ message: PendingMessage) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            Spacer(minLength: 56)
+            if message.isFailed {
+                Button {
+                    client?.retryPending()
+                } label: {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.red)
+                }
+                .accessibilityLabel("重试发送")
+            } else {
+                ProgressView()
+                    .controlSize(.mini)
+            }
+            Text(message.text)
+                .font(.body)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(
+                    Color.teal.opacity(message.isFailed ? 0.5 : 0.7),
+                    in: RoundedRectangle(cornerRadius: 16)
+                )
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func showsTime(at index: Int) -> Bool {
@@ -232,5 +275,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .modelContainer(for: [Message.self, TestRecord.self], inMemory: true)
+        .modelContainer(for: [Message.self, TestRecord.self, PendingMessage.self], inMemory: true)
 }

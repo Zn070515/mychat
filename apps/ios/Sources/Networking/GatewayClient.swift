@@ -30,6 +30,7 @@ final class GatewayClient {
     private struct PendingSend {
         let clientMsgId: String
         let text: String
+        let createdAt: Date
     }
 
     init(modelContext: ModelContext) {
@@ -49,8 +50,10 @@ final class GatewayClient {
                 if self.state != .connected {
                     self.state = .connected
                 }
+                await self.flushPending()
             }
         }
+        loadPendingFromStore()
     }
 
     func start() {
@@ -80,8 +83,40 @@ final class GatewayClient {
     func send(_ text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        pendingSends.append(PendingSend(clientMsgId: UUID().uuidString.lowercased(), text: trimmed))
+        let pending = PendingSend(
+            clientMsgId: UUID().uuidString.lowercased(),
+            text: trimmed,
+            createdAt: .now
+        )
+        modelContext.insert(
+            PendingMessage(clientMsgId: pending.clientMsgId, text: trimmed, createdAt: pending.createdAt)
+        )
+        saveContext()
+        pendingSends.append(pending)
         await flushPending()
+    }
+
+    /// Called from the failure UI; flushes again and clears the failed marker.
+    func retryPending() {
+        if pendingSends.isEmpty {
+            loadPendingFromStore()
+        }
+        let descriptor = FetchDescriptor<PendingMessage>(
+            predicate: #Predicate { $0.status == "failed" }
+        )
+        if let rows = try? modelContext.fetch(descriptor) {
+            for row in rows { row.status = "sending" }
+            saveContext()
+        }
+        Task { await flushPending() }
+    }
+
+    private func loadPendingFromStore() {
+        let descriptor = FetchDescriptor<PendingMessage>(sortBy: [SortDescriptor(\.createdAt)])
+        guard let stored = try? modelContext.fetch(descriptor) else { return }
+        pendingSends = stored.map {
+            PendingSend(clientMsgId: $0.clientMsgId, text: $0.text, createdAt: $0.createdAt)
+        }
     }
 
     private func connect() {
@@ -196,9 +231,11 @@ final class GatewayClient {
                 }
                 let body = try decoder.decode(SendMessageResponse.self, from: data)
                 insert(body.message)
+                removePending(clientMsgId: pending.clientMsgId)
                 pendingSends.removeFirst()
                 lastError = nil
             } catch {
+                markPendingFailed(clientMsgId: pending.clientMsgId)
                 lastError = "发送失败：\(error.localizedDescription)"
                 return
             }
@@ -229,11 +266,33 @@ final class GatewayClient {
         guard existing.isEmpty else { return }
         guard let message = Message(gateway: gateway) else { return }
         modelContext.insert(message)
+        saveContext()
+    }
+
+    private func saveContext() {
         do {
             try modelContext.save()
         } catch {
             lastError = "本地保存失败：\(error.localizedDescription)"
         }
+    }
+
+    private func removePending(clientMsgId: String) {
+        let descriptor = FetchDescriptor<PendingMessage>(
+            predicate: #Predicate { $0.clientMsgId == clientMsgId }
+        )
+        guard let rows = try? modelContext.fetch(descriptor) else { return }
+        for row in rows { modelContext.delete(row) }
+        saveContext()
+    }
+
+    private func markPendingFailed(clientMsgId: String) {
+        let descriptor = FetchDescriptor<PendingMessage>(
+            predicate: #Predicate { $0.clientMsgId == clientMsgId }
+        )
+        guard let rows = try? modelContext.fetch(descriptor) else { return }
+        for row in rows { row.status = "failed" }
+        saveContext()
     }
 }
 

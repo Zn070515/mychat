@@ -67,6 +67,22 @@ final class MyChatTests: XCTestCase {
         XCTAssertNotNil(url.flatMap { try? Data(contentsOf: $0) })
     }
 
+    @MainActor
+    func testPendingMessagePersistsInMemory() throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: PendingMessage.self, configurations: configuration)
+        let context = ModelContext(container)
+        context.insert(PendingMessage(clientMsgId: "pending-1", text: "hello"))
+        try context.save()
+
+        let rows = try context.fetch(FetchDescriptor<PendingMessage>())
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?.isFailed, false)
+
+        rows.first?.status = "failed"
+        XCTAssertEqual(rows.first?.isFailed, true)
+    }
+
     func testAppConfigHasHostAndPort() {
         XCTAssertFalse(AppConfig.host.isEmpty)
         XCTAssertGreaterThan(AppConfig.port, 0)
