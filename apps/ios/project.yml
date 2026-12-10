@@ -29,6 +29,11 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSExceptionDomains:
+            # ATS evaluates system trust before URLSession's delegate for a
+            # self-signed server; the exception lets the pinned delegate
+            # perform authentication for these two hosts only.
+            8.136.232.112:
+              NSExceptionAllowsInsecureHTTPLoads: true
             10.66.66.1:
               NSExceptionAllowsInsecureHTTPLoads: true
         API_SCHEME: $(API_SCHEME)
