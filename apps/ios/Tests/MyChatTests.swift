@@ -64,6 +64,14 @@ final class MyChatTests: XCTestCase {
         XCTAssertNil(KeychainStore.load())
     }
 
+    func testPinnedCertificateIsBundled() {
+        let url = Bundle.main.url(forResource: "gateway", withExtension: "cer")
+        XCTAssertNotNil(url)
+        if let url {
+            XCTAssertGreaterThan((try? Data(contentsOf: url).count) ?? 0, 0)
+        }
+    }
+
     func testAppConfigHasHostAndPort() {
         XCTAssertFalse(AppConfig.host.isEmpty)
         XCTAssertGreaterThan(AppConfig.port, 0)
