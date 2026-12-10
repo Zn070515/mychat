@@ -24,7 +24,8 @@ final class GatewayClient {
     private var heartbeatTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt = 0
-    private var pendingSend: PendingSend?
+    private var pendingSends: [PendingSend] = []
+    private var isFlushing = false
 
     private struct PendingSend {
         let clientMsgId: String
@@ -79,7 +80,7 @@ final class GatewayClient {
     func send(_ text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        pendingSend = PendingSend(clientMsgId: UUID().uuidString.lowercased(), text: trimmed)
+        pendingSends.append(PendingSend(clientMsgId: UUID().uuidString.lowercased(), text: trimmed))
         await flushPending()
     }
 
@@ -131,7 +132,7 @@ final class GatewayClient {
                 }
                 reconnectAttempt = 0
                 if state != .connected { state = .connected }
-                if pendingSend != nil { await flushPending() }
+                if !pendingSends.isEmpty { await flushPending() }
             } catch {
                 if Task.isCancelled { return }
                 lastError = error.localizedDescription
@@ -168,32 +169,39 @@ final class GatewayClient {
     }
 
     private func flushPending() async {
-        guard let pending = pendingSend else { return }
-        var request = URLRequest(url: AppConfig.baseURL.appending(path: "/v1/messages"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? encoder.encode(
-            SendMessageRequest(
-                client_msg_id: pending.clientMsgId,
-                conversation_id: "main",
-                type: "text",
-                text: pending.text
+        guard !isFlushing else { return }
+        isFlushing = true
+        defer { isFlushing = false }
+
+        while let pending = pendingSends.first {
+            var request = URLRequest(url: AppConfig.baseURL.appending(path: "/v1/messages"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? encoder.encode(
+                SendMessageRequest(
+                    client_msg_id: pending.clientMsgId,
+                    conversation_id: "main",
+                    type: "text",
+                    text: pending.text
+                )
             )
-        )
-        do {
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                throw GatewayError.invalidResponse
+
+            do {
+                let (data, response) = try await session.data(for: request)
+                guard let http = response as? HTTPURLResponse else {
+                    throw GatewayError.invalidResponse
+                }
+                guard (200..<300).contains(http.statusCode) else {
+                    throw GatewayError.http(http.statusCode)
+                }
+                let body = try decoder.decode(SendMessageResponse.self, from: data)
+                insert(body.message)
+                pendingSends.removeFirst()
+                lastError = nil
+            } catch {
+                lastError = "发送失败：\(error.localizedDescription)"
+                return
             }
-            guard (200..<300).contains(http.statusCode) else {
-                throw GatewayError.http(http.statusCode)
-            }
-            let body = try decoder.decode(SendMessageResponse.self, from: data)
-            insert(body.message)
-            pendingSend = nil
-            lastError = nil
-        } catch {
-            lastError = "发送失败：\(error.localizedDescription)"
         }
     }
 
@@ -221,7 +229,11 @@ final class GatewayClient {
         guard existing.isEmpty else { return }
         guard let message = Message(gateway: gateway) else { return }
         modelContext.insert(message)
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            lastError = "本地保存失败：\(error.localizedDescription)"
+        }
     }
 }
 
