@@ -40,13 +40,17 @@ jobs:
         run: xcodegen generate
 
       - name: Prepare iOS Simulator
+        id: simulator
         run: |
           xcrun simctl list runtimes
-          xcrun simctl list devicetypes | grep -i "iPhone 16" || true
-          xcrun simctl create "MyChat iPhone 16" \
+          # Pin the UDID: a name-only destination is resolved as "-destination ... OS:latest",
+          # which does not match a device created on an older runtime.
+          UDID=$(xcrun simctl create "MyChat iPhone 16" \
             "com.apple.CoreSimulator.SimDeviceType.iPhone-16" \
-            "com.apple.CoreSimulator.SimRuntime.iOS-18-5" || true
-          xcrun simctl list devices available | grep "MyChat iPhone 16" || true
+            "com.apple.CoreSimulator.SimRuntime.iOS-18-5")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
 
       - name: Run XCTest on simulator
         working-directory: apps/ios
@@ -54,7 +58,7 @@ jobs:
           xcodebuild test \
             -project MyChat.xcodeproj \
             -scheme MyChat \
-            -destination "platform=iOS Simulator,name=MyChat iPhone 16" \
+            -destination "id=${{ steps.simulator.outputs.udid }}" \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build unsigned device app
