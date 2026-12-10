@@ -49,8 +49,9 @@ jobs:
             "com.apple.CoreSimulator.SimDeviceType.iPhone-16" \
             "com.apple.CoreSimulator.SimRuntime.iOS-18-5")
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
+          echo "created $UDID"
+          # Do not boot here: `simctl bootstatus -b` can wait forever for a
+          # Boot Complete notification on hosted runners. xcodebuild boots it.
 
       - name: Run XCTest on simulator
         working-directory: apps/ios

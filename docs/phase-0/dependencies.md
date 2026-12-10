@@ -36,7 +36,7 @@
 | actions/upload-artifact | actions/upload-artifact | v7.0.2 / cf430e030ddbb5b0abf93d22962f4752f3646cd9 | MIT | IPA artifact | 高 | `.github/workflows/*` | 候选 |
 | actions/dependency-review-action | actions/dependency-review-action | v5.0.1 / bbc44d14a204704ccc493733616cd1e93a0321ec | MIT | 依赖审查 | 中 | `.github/workflows/*` | 候选 |
 | gitleaks-action | gitleaks/gitleaks-action | v3.0.0 / e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e | MIT | secret 扫描 | 高 | `.github/workflows/server-ci.yml` | 候选 |
-| pymobiledevice3 | doronz88/pymobiledevice3 | 待实测 | GPL-3.0（待复核） | Windows 真机诊断 | 高 | 本地工具版本记录 | 候选 |
+| pymobiledevice3 | doronz88/pymobiledevice3 | 11.75.0（P0-03 已用） | GPL-3.0（已核实 LICENSE） | Windows 真机诊断 | 高 | 本地工具版本记录 | 候选（P0-03 已验证） |
 | iphone-cli | HyunSeob/iphone-cli | 待实测 | 待复核 | Agent 操作真机 | 高 | 本地工具版本记录 | 候选 |
 | iLoader | nab138/iloader | 2.4.3（P0-02 已用） | 待复核 | Windows 签名安装 | 高 | 本地工具版本记录 | 候选（P0-02 已验证） |
 | SideStore | SideStore/SideStore | 待实测 | 待复核 | 续签 | 高 | 设备端版本记录 | 候选 |
