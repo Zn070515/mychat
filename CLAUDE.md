@@ -4,10 +4,11 @@
 
 ## 先读什么
 
-1. `docs/phase-0/KICKOFF.md` — 唯一的 Phase 0 执行契约。
-2. `docs/phase-0/dependencies.md` — 依赖与版本状态；默认都是「候选」。
-3. `docs/phase-0/aurabot-onebot-surface.md` — Aurabot 实际调用的 OneBot 面。
-4. `docs/phase-0/acceptance/_template.md` — 验收记录模板。
+1. `docs/phase-1/KICKOFF.md` — Phase 1 执行契约（Phase 0 已完成，记录保留在 `docs/phase-0/`）。
+2. `docs/phase-1/BACKLOG.md` — 1A 可靠性 → 1B 富媒体 → 1C 陪伴能力 → 1D 界面 → 1E 运维。
+3. `docs/phase-1/ui-ux-review.md` — iOS 界面方向、已落地项与验收清单。
+4. `docs/phase-0/dependencies.md` — 依赖与版本状态；默认都是「候选」。
+5. `docs/phase-0/aurabot-onebot-surface.md` — Aurabot 实际调用的 OneBot 面。
 
 ## 硬约束
 
@@ -30,11 +31,15 @@ npm run build
 npm run dev -w @mychat/gateway
 ```
 
+## 分支
+
+默认分支 `main`。`phase-0/wave-a` 已完成并删除，历史保留在 main。
+
 ## 提交
 
 - 一次逻辑变更一个 commit。
 - 格式：`feat|fix|ci|docs|test|chore(scope): summary`。
-- 每个 P0 门槛先更新 `docs/phase-0/acceptance/P0-XX.md`，再提交。
+- Phase 0 门槛记录在 `docs/phase-0/acceptance/`；Phase 1 以 `docs/phase-1/KICKOFF.md` 的出口标准为准。
 
 ## 不要做
 

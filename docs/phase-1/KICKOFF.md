@@ -1,9 +1,9 @@
 # Phase 1 Kickoff：从可行切片到可用的陪伴产品
 
-> 状态：草案（等待人工确认后执行）
+> 状态：active（2026-12-10 开始执行；默认分支已切到 `main`）
 > 日期：2026-12-10
 > 前置：Phase 0 已完成可行性验证；P0-05 续签、24h soak 作为 carry-over 并行收口。
-> 关联：`docs/phase-0/KICKOFF.md`、`docs/phase-1/BACKLOG.md`、外部审阅（2026-12-10）
+> 关联：`docs/phase-0/KICKOFF.md`（已完成）、`docs/phase-1/BACKLOG.md`、`docs/phase-1/ui-ux-review.md`、外部审阅（2026-12-10）
 
 ## 1. 一句话
 
