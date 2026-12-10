@@ -48,12 +48,12 @@
 |---|---|
 | 来源 | GitHub `SideStore/SideStore` |
 | 许可证 | AGPL-3.0（GitHub API 核实） |
-| 锁定版本 | 待实测（P0-05） |
+| 锁定版本 | 0.7.0-20260911.328+6032424a（已安装） |
 | 发布渠道 | 官方 release / 设备端安装，待记录 |
 | 可接触资源 | Apple Account 登录态、描述文件、设备 VPN 配置（配合 LocalDevVPN） |
 | 凭证隔离 | 只在设备端使用；不进入仓库/CI |
-| 已知问题 | 自动续签不稳定；iLoader 安装的 App 可能不在 SideStore 管理列表 |
-| 结论 | 待 P0-05 实测后给最终结论；AGPL 只约束分发，本项目不分发 SideStore |
+| 已知问题 | 自动续签不稳定；实测 iLoader 安装的 MyChat **不在** SideStore「My Apps」列表，只能管理它自己安装的 App |
+| 结论 | 已安装 0.7.0；P0-05 需用 SideStore 重新安装 MyChat 后做刷新；AGPL 只约束分发，本项目不分发 SideStore |
 
 ## 5. LocalDevVPN（SideStore 生态）
 
