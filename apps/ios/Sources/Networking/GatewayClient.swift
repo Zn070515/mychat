@@ -48,6 +48,9 @@ final class GatewayClient {
             state = .failed("缺少客户端证书（此安装包未注入 client.p12）")
             return
         }
+        if state == .connected || state == .connecting {
+            return
+        }
         reconnectAttempt = 0
         connect()
     }
@@ -72,6 +75,8 @@ final class GatewayClient {
     }
 
     private func connect() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
         receiveTask?.cancel()
         receiveTask = nil
         heartbeatTask?.cancel()

@@ -41,3 +41,6 @@ docs/phase-0/local/
 
 # Local artifacts (IPAs, WireGuard configs, diagnostics)
 artifacts/
+
+# Pinned gateway certificate (injected locally with the client identity)
+apps/ios/Resources/gateway.cer

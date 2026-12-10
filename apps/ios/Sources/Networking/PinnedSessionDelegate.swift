@@ -3,17 +3,19 @@ import Security
 
 /// Server trust: the bundled certificate is installed as the only anchor and
 /// the challenge's trust (including its host policy) is evaluated against it.
+/// If evaluation cannot use the anchor, the leaf bytes are compared directly.
 /// Client trust: present the injected client identity so nginx can
 /// authenticate the device without a typed token.
 final class PinnedSessionDelegate: NSObject, URLSessionDelegate {
     static let shared = PinnedSessionDelegate()
 
-    private let pinnedCertificate: SecCertificate? = {
+    private let pinned: (certificate: SecCertificate, der: Data)? = {
         guard let url = Bundle.main.url(forResource: "gateway", withExtension: "cer"),
-              let data = try? Data(contentsOf: url) else {
+              let der = try? Data(contentsOf: url),
+              let certificate = SecCertificateCreateWithData(nil, der as CFData) else {
             return nil
         }
-        return SecCertificateCreateWithData(nil, data as CFData)
+        return (certificate, der)
     }()
 
     func urlSession(
@@ -36,18 +38,30 @@ final class PinnedSessionDelegate: NSObject, URLSessionDelegate {
 
         case NSURLAuthenticationMethodServerTrust:
             guard let trust = challenge.protectionSpace.serverTrust,
-                  let pinnedCertificate else {
+                  let pinned else {
                 completionHandler(.cancelAuthenticationChallenge, nil)
                 return
             }
-            SecTrustSetAnchorCertificates(trust, [pinnedCertificate] as CFArray)
+
+            SecTrustSetAnchorCertificates(trust, [pinned.certificate] as CFArray)
             SecTrustSetAnchorCertificatesOnly(trust, true)
+
             var error: CFError?
-            guard SecTrustEvaluateWithError(trust, &error) else {
-                completionHandler(.cancelAuthenticationChallenge, nil)
+            if SecTrustEvaluateWithError(trust, &error) {
+                completionHandler(.useCredential, URLCredential(trust: trust))
                 return
             }
-            completionHandler(.useCredential, URLCredential(trust: trust))
+
+            // Some self-signed certificates are rejected as anchors; fall back
+            // to a direct leaf comparison once evaluation has populated the chain.
+            if let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+               let leaf = chain.first,
+               SecCertificateCopyData(leaf) as Data == pinned.der {
+                completionHandler(.useCredential, URLCredential(trust: trust))
+                return
+            }
+
+            completionHandler(.cancelAuthenticationChallenge, nil)
 
         default:
             completionHandler(.performDefaultHandling, nil)

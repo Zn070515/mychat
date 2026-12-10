@@ -14,9 +14,11 @@ ADR-005 用 `GATEWAY_TOKEN`（32 字节随机值）做 Bearer 鉴权，App 首�
 
 - ECS 上新增 **客户端 CA**（`/etc/mychat/tls/client-ca.crt|key`，key `0600`），为 App 签发证书 `CN=mychat-ios`（10 年）。
 - 客户端证书导出为 `client.p12`（口令 `mychat`），**只在本地**注入到 CI 产出的未签名 IPA：
-  - `infra/scripts/inject-client-identity.ps1 -Ipa <ci.ipa> -P12 <client.p12>`
+  - `infra/scripts/inject-client-identity.ps1 -Ipa <ci.ipa> -P12 <client.p12> -GatewayCert <gateway.cer>`
+  - 注：服务端证书的 DER 也由该步骤注入（ADR-007），公开仓库不含任何证书文件。
+  - 注入器用 Python 重打包并保留 Unix 模式（主二进制 `0100755`），避免 `Compress-Archive` 丢掉执行位。
   - 注入后的 IPA 交给 iLoader 签名安装。
-- `client.p12` 不入库、不进 CI、不作为 artifact 上传；`ClientIdentity.swift` 在运行时从 bundle 读取。
+- `client.p12` 与 `gateway.cer` 不入库、不进 CI、不作为 artifact 上传；`ClientIdentity.swift` / `PinnedSessionDelegate` 在运行时从 bundle 读取。
 - nginx：
   - `ssl_verify_client optional;`（`/healthz` 仍可无证书诊断）
   - `/v1/` 内 `if ($ssl_client_verify != SUCCESS) { return 403; }`

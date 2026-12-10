@@ -2,5 +2,7 @@ API_SCHEME = https
 API_HOST = 8.136.232.112
 API_PORT = 8443
 
-// Optional local override (e.g. WireGuard http://10.66.66.1:18080); ignored by git.
+// Optional local override, e.g. API_HOST = 10.66.66.1 / API_PORT = 8443 /
+// API_SCHEME = https (still via nginx, which injects the bearer token).
+// The certificate's SAN covers 10.66.66.1. Ignored by git.
 #include? "Config.xcconfig.local"

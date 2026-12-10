@@ -59,12 +59,12 @@ final class MyChatTests: XCTestCase {
         XCTAssertNotNil(url.flatMap { try? Data(contentsOf: $0) })
     }
 
-    func testPinnedCertificateIsBundled() {
+    func testPinnedCertificateIsBundled() throws {
+        // Public cert only, but still injected locally with the client p12 so
+        // the public repo contains no certificate material.
         let url = Bundle.main.url(forResource: "gateway", withExtension: "cer")
-        XCTAssertNotNil(url)
-        if let url {
-            XCTAssertGreaterThan((try? Data(contentsOf: url).count) ?? 0, 0)
-        }
+        try XCTSkipIf(url == nil, "gateway.cer is injected locally, not in CI builds")
+        XCTAssertNotNil(url.flatMap { try? Data(contentsOf: $0) })
     }
 
     func testAppConfigHasHostAndPort() {

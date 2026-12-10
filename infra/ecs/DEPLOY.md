@@ -134,11 +134,13 @@ install -d -m 0755 /etc/mychat/tls
 openssl req -x509 -newkey rsa:2048 -nodes -days 397 \
   -subj '/CN=MyChat Gateway' \
   -addext 'subjectAltName=IP:<ECS_PUBLIC_IP>,IP:10.66.66.1' \
-  -addext 'keyUsage=critical,digitalSignature,keyEncipherment' \
+  -addext 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign' \
   -addext 'extendedKeyUsage=serverAuth' \
-  -addext 'basicConstraints=critical,CA:FALSE' \
+  -addext 'basicConstraints=critical,CA:TRUE' \
   -keyout /etc/mychat/tls/gateway.key -out /etc/mychat/tls/gateway.crt
 chmod 600 /etc/mychat/tls/gateway.key
+# DER for local IPA injection (public cert only)
+openssl x509 -in /etc/mychat/tls/gateway.crt -outform der -out /tmp/gateway.cer
 ```
 
 `/etc/nginx/sites-available/mychat-gateway`（完整版见 `infra/nginx/mychat-gateway.conf`）：
@@ -148,6 +150,8 @@ chmod 600 /etc/mychat/tls/gateway.key
 - `location = /healthz` → 同上
 - `location /` → `return 404`（挡住 `/onebot/`）
 - `limit_req_zone ... rate=60r/m`，`/v1/` 与 `/healthz` 应用 burst 20；`client_max_body_size 20k`
+
+`/v1/` 里的 `include /etc/mychat/nginx-auth.conf;` 必须在第一次 `nginx -t` 前就存在（见 6.2 的生成命令）。
 
 ```bash
 ln -sf /etc/nginx/sites-available/mychat-gateway /etc/nginx/sites-enabled/mychat-gateway
@@ -162,19 +166,22 @@ curl -k -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8443/onebot/v11/ws   
 curl -k https://<ECS_PUBLIC_IP>:8443/healthz
 ```
 
-App 侧内置 `gateway.crt` 的 DER 版本（`apps/ios/Resources/gateway.cer`），由 `PinnedSessionDelegate` 做叶子证书字节比对。**重新生成证书后必须同步更新该文件并重新出 IPA。**
+App 侧不把证书放进公开仓库：CI 出包后，在本地把 `gateway.crt` 的 DER 与 `client.p12` 一起注入 IPA。`PinnedSessionDelegate` 把内置 DER 设为**唯一信任锚点**并调用 `SecTrustEvaluateWithError`（同时校验 IP SAN）；若锚点评估失败，再回退到叶子证书字节比对。**重新生成证书后必须重新导出 DER、重新注入并重装 App。**
 
 ## 6.2 客户端证书（无感鉴权，ADR-006）
 
 服务端签发客户端证书（CA key `0600`，只在 ECS）：
 
 ```bash
+umask 077
 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
   -subj '/CN=MyChat Client CA' \
   -keyout /etc/mychat/tls/client-ca.key -out /etc/mychat/tls/client-ca.crt
+chmod 600 /etc/mychat/tls/client-ca.key
 
 openssl req -newkey rsa:2048 -nodes -subj '/CN=mychat-ios' \
   -keyout /tmp/client.key -out /tmp/client.csr
+chmod 600 /tmp/client.key
 openssl x509 -req -in /tmp/client.csr -CA /etc/mychat/tls/client-ca.crt \
   -CAkey /etc/mychat/tls/client-ca.key -CAcreateserial -days 3650 -out /tmp/client.crt
 openssl pkcs12 -export -inkey /tmp/client.key -in /tmp/client.crt \
@@ -182,7 +189,16 @@ openssl pkcs12 -export -inkey /tmp/client.key -in /tmp/client.crt \
 rm -f /tmp/client.key /tmp/client.csr /tmp/client.crt
 ```
 
-把 `/tmp/client.p12` 取回本地 `artifacts/`（gitignored），并立即从 ECS 删除。nginx 配置要求：
+同时生成 nginx 注入用的 Bearer 文件（`0600`，不入库）：
+
+```bash
+TOKEN=$(grep '^GATEWAY_TOKEN=' /etc/mychat/gateway.env | cut -d= -f2-)
+printf 'proxy_set_header Authorization "Bearer %s";\n' "$TOKEN" \
+  | tee /etc/mychat/nginx-auth.conf >/dev/null
+chmod 600 /etc/mychat/nginx-auth.conf
+```
+
+把 `/tmp/client.p12` 与 `/tmp/gateway.cer` 取回本地 `artifacts/`（gitignored），并立即从 ECS 删除。nginx 配置要求：
 
 - `ssl_client_certificate /etc/mychat/tls/client-ca.crt;`
 - `ssl_verify_client optional;`
@@ -198,7 +214,8 @@ CI 产出的 IPA **不含** p12；装真机前在本地注入：
 ```powershell
 .\infra\scripts\inject-client-identity.ps1 `
   -Ipa artifacts\P0-02\...\MyChat-unsigned.ipa `
-  -P12 artifacts\ecs\client.p12
+  -P12 artifacts\ecs\client.p12 `
+  -GatewayCert artifacts\ecs\gateway.cer
 ```
 
 然后用 iLoader 签名安装。App 不再要求输入 token。
