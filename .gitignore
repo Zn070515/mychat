@@ -37,3 +37,6 @@ Thumbs.db
 # Local-only acceptance evidence
 docs/phase-0/evidence/
 docs/phase-0/local/
+
+# Local artifacts (IPAs, WireGuard configs, diagnostics)
+artifacts/
