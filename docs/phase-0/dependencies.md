@@ -37,10 +37,10 @@
 | actions/dependency-review-action | actions/dependency-review-action | v5.0.1 / bbc44d14a204704ccc493733616cd1e93a0321ec | MIT | 依赖审查 | 中 | `.github/workflows/*` | 候选 |
 | gitleaks-action | gitleaks/gitleaks-action | v3.0.0 / e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e | MIT | secret 扫描 | 高 | `.github/workflows/server-ci.yml` | 候选 |
 | pymobiledevice3 | doronz88/pymobiledevice3 | 11.75.0（P0-03 已用） | GPL-3.0（已核实 LICENSE） | Windows 真机诊断 | 高 | 本地工具版本记录 | 候选（P0-03 已验证） |
-| iphone-cli | HyunSeob/iphone-cli | 待实测 | 待复核 | Agent 操作真机 | 高 | 本地工具版本记录 | 候选 |
-| iLoader | nab138/iloader | 2.4.3（P0-02 已用） | 待复核 | Windows 签名安装 | 高 | 本地工具版本记录 | 候选（P0-02 已验证） |
-| SideStore | SideStore/SideStore | 待实测 | 待复核 | 续签 | 高 | 设备端版本记录 | 候选 |
-| LocalDevVPN | SideStore 生态 | 待实测 | 待复核 | 续签辅助 | 高 | 设备端版本记录 | 候选 |
+| iphone-cli | HyunSeob/iphone-cli | 0.1.11（SHA-256 已校验） | MIT（已核实） | Agent 操作真机 | 高 | 本地工具版本记录 | 候选（P0-04 待 DDI） |
+| iLoader | nab138/iloader | 2.4.3（P0-02 已用） | MIT（已核实） | Windows 签名安装 | 高 | 本地工具版本记录 | 候选（P0-02 已验证） |
+| SideStore | SideStore/SideStore | 待实测 | AGPL-3.0（已核实） | 续签 | 高 | 设备端版本记录 | 候选 |
+| LocalDevVPN | SideStore 生态 | 待实测 | 待复核（官方仓库 404） | 续签辅助 | 高 | 设备端版本记录 | 候选 |
 
 ## 4. 后端网络与通知
 
