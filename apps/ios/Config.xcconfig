@@ -1,8 +1,10 @@
+// Build-time endpoint configuration.
+//
+// This repository is public: do not put a real host here. The deployment
+// endpoint belongs in Config.xcconfig.local (gitignored), which overrides the
+// placeholders below. See docs/phase-0/runbook.md.
 API_SCHEME = https
-API_HOST = 8.136.232.112
+API_HOST = gateway.example.invalid
 API_PORT = 8443
 
-// Optional local override, e.g. API_HOST = 10.66.66.1 / API_PORT = 8443 /
-// API_SCHEME = https (still via nginx, which injects the bearer token).
-// The certificate's SAN covers 10.66.66.1. Ignored by git.
 #include? "Config.xcconfig.local"
