@@ -23,6 +23,7 @@ final class GatewayClient {
     private var receiveTask: Task<Void, Never>?
     private var heartbeatTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
+    private var connectTask: Task<Void, Never>?
     private var reconnectAttempt = 0
     private var pendingSends: [PendingSend] = []
     private var isFlushing = false
@@ -71,6 +72,8 @@ final class GatewayClient {
     func stop() {
         reconnectTask?.cancel()
         reconnectTask = nil
+        connectTask?.cancel()
+        connectTask = nil
         receiveTask?.cancel()
         receiveTask = nil
         heartbeatTask?.cancel()
@@ -122,13 +125,24 @@ final class GatewayClient {
     private func connect() {
         reconnectTask?.cancel()
         reconnectTask = nil
+        connectTask?.cancel()
+        connectTask = nil
         receiveTask?.cancel()
         receiveTask = nil
         heartbeatTask?.cancel()
         heartbeatTask = nil
         ws?.cancel(with: .goingAway, reason: nil)
         ws = nil
+        state = .connecting
 
+        connectTask = Task { [weak self] in
+            await self?.backfillHistory()
+            guard !Task.isCancelled, let self else { return }
+            self.openWebSocket()
+        }
+    }
+
+    private func openWebSocket() {
         var components = URLComponents(url: AppConfig.webSocketURL, resolvingAgainstBaseURL: false)
         components?.queryItems = [
             URLQueryItem(name: "after", value: String(cursor()))
@@ -140,10 +154,49 @@ final class GatewayClient {
 
         let task = session.webSocketTask(with: url)
         ws = task
-        state = .connecting
         task.resume()
         receiveTask = Task { [weak self] in await self?.receiveLoop(task) }
         heartbeatTask = Task { [weak self] in await self?.heartbeatLoop(task) }
+    }
+
+    /// The gateway's WS replay is bounded; fetch any older pages over HTTP
+    /// before opening the socket so a long offline period leaves no gap.
+    private func backfillHistory() async {
+        var after = cursor()
+        for _ in 0..<50 {
+            guard !Task.isCancelled else { return }
+            guard let page = await fetchHistory(after: after) else { return }
+            guard !page.messages.isEmpty else { return }
+            for message in page.messages {
+                insert(message)
+            }
+            guard let next = page.next_cursor, next > after else { return }
+            after = next
+        }
+    }
+
+    private func fetchHistory(after: Int) async -> HistoryResponse? {
+        var components = URLComponents(
+            url: AppConfig.baseURL.appending(path: "/v1/messages"),
+            resolvingAgainstBaseURL: false
+        )
+        components?.queryItems = [
+            URLQueryItem(name: "after", value: String(after)),
+            URLQueryItem(name: "limit", value: "200")
+        ]
+        guard let url = components?.url else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode) else {
+                return nil
+            }
+            return try decoder.decode(HistoryResponse.self, from: data)
+        } catch {
+            return nil
+        }
     }
 
     private func receiveLoop(_ task: URLSessionWebSocketTask) async {

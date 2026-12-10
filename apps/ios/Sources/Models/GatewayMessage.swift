@@ -28,3 +28,8 @@ struct SendMessageRequest: Encodable, Sendable {
 struct SendMessageResponse: Decodable, Sendable {
     let message: GatewayMessage
 }
+
+struct HistoryResponse: Decodable, Sendable {
+    let messages: [GatewayMessage]
+    let next_cursor: Int?
+}
