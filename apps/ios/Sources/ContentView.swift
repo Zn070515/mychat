@@ -62,6 +62,7 @@ struct ContentView: View {
                 .padding(.vertical, 10)
             }
             .scrollDismissesKeyboard(.interactively)
+            .defaultScrollAnchor(.bottom)
             .background(Color(.systemGroupedBackground))
             .contentShape(Rectangle())
             .onTapGesture { inputFocused = false }
@@ -112,6 +113,15 @@ struct ContentView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            if let error = client?.lastError {
+                Text(error)
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+            }
         }
         .background(Color(.systemBackground))
     }
