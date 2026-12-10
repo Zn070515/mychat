@@ -2,27 +2,30 @@
 
 > 来源：2026-12-10 外部仓库审阅 + Phase 0 验收中的已知限制。
 > 原则：先把「消息不丢、状态可见」做扎实（1A），再做富媒体与陪伴体验（1B–1D），1E 贯穿始终。
+>
+> 2026-12-10 修订：Wave B 之后的运行基础设施、Companion Bridge、协议 v1、媒体能力拆分与
+> RTOS 式任务模型以 `docs/phase-2/ARCHITECTURE.md` 为准；本文件保留 1A–1E 的问题清单。
 
 ## 1A · 消息事务与可靠同步（最高优先）
 
 | 项 | 现状 | 下一步 |
 |---|---|---|
-| iOS 连续发送覆盖待发消息 | **已修** `9c52bb1`：待发队列按序 flush，失败保留队首 | 增加持久化待发队列（App 被杀后可恢复） |
+| iOS 连续发送覆盖待发消息 | **已修** `9c52bb1` + `c470a98`：持久化待发队列，App 被杀后可恢复 | 拆 transport/runtime 两段投递状态 |
 | SwiftData 保存错误被吞 | **已修**：错误写入 `lastError` 并在输入栏显示 | 加日志/诊断页 |
-| Outbox 把 WS 写入当「已送达」 | OneBot 事件无应用层 ack；Aurabot 处理前崩溃会丢 | 与 Aurabot 协商 ack（或改用 HTTP RPC + retcode），否则明示为已知限制 |
-| WS 历史回放上限 2000 | 超过后只回放最近 2000 条 | 客户端在 `after` 与本地最大 seq 出现缺口时用 HTTP 分页补齐 |
+| Outbox 把 WS 写入当「已送达」 | OneBot 事件无应用层 ack；Aurabot 处理前崩溃会丢 | Companion Bridge 订阅 `chat/log`/`activity` 发 `delivery.accepted`；否则明示为已知限制 |
+| WS 历史回放上限 2000 | 超过后只回放最近 2000 条 | **已加** `eb743ad` HTTP 回填；剩余：缺口检测、部分失败不推进游标 |
 | 半开 WS 丢消息 | 无应用层 ack | 与 ack 方案一起做；fault injection：拔网、杀 DSH、杀 gateway |
 | TLS 固定回退跳过有效期/主机名 | 回退只在叶子字节等于内置 DER 时接受（pin 即锚点） | 记录为已知限制；Phase 1 换 CA 证书后删除回退 |
-| 消息状态 | 只有「已连接/失败」 | 增加 sending / failed / retry（配合持久化队列） |
+| 消息状态 | UI 已有 sending/failed/retry | 与七阶段事务模型对齐（见 ARCHITECTURE §6.3） |
 
 **验收**：连续快速发送 10 条、断网重连、杀 gateway/DSH、长期离线（>2000 条）四类场景无丢失、无重复，状态可见。
 
 ## 1B · 富媒体
 
-- 协议扩展：`type: text | image | sticker | reply`（语音暂缓），附件元数据与大小上限。
+- 协议扩展：消息信封 + `segments`（`text | image | sticker | voice`），`reply_to` 作为元数据，不再塞进 `Message.type`；保留 v0 纯文本投影。
 - 上传/下载鉴权：一次性 token 或签名 URL；ECS 存储目录与清理策略。
 - iOS：图片选择/预览、表情包、引用回复。
-- **ECS 只有 2C2G / 3Mbps**：只做 ≤2 MB 图片；语音聊天、本地 TTS/ASR、视频不做；需要语音时只能外部云 API，且另行评估。
+- **ECS 只有 2C2G / 3Mbps**：图片 ≤2 MB；**语音文件传输与播放做**（≤60s / 2MB），ASR/TTS 只在外部 Provider 配置后启用；本地推理与视频不做。
 
 ## 1C · 陪伴能力的产品化
 
