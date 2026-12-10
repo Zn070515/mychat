@@ -49,6 +49,10 @@ final class AudioPlaybackController {
                 .appendingPathComponent("mychat-\(attachment.id).\(ext)")
             try data.write(to: file, options: .atomic)
 
+            let audioSession = AVAudioSession.sharedInstance()
+            try? audioSession.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try? audioSession.setActive(true)
+
             let player = try AVAudioPlayer(contentsOf: file)
             player.prepareToPlay()
             guard player.play() else { return }
@@ -74,5 +78,9 @@ final class AudioPlaybackController {
         player?.stop()
         player = nil
         playingAttachmentID = nil
+        try? AVAudioSession.sharedInstance().setActive(
+            false,
+            options: [.notifyOthersOnDeactivation]
+        )
     }
 }

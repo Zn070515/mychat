@@ -57,11 +57,13 @@ const onebot = createOneBotWs({
         kind: stored.kind,
         mime: stored.mime,
         size: stored.size,
-        url: `/v1/media/${stored.id}`
+        url: `/v1/media/${stored.id}`,
+        ...(item.durationMS !== undefined ? { duration_ms: item.durationMS } : {})
       });
       outgoingSegments.push({
         kind: stored.kind === "voice" ? "voice" : "image",
-        attachment_id: stored.id
+        attachment_id: stored.id,
+        ...(item.durationMS !== undefined ? { duration_ms: item.durationMS } : {})
       });
     }
 

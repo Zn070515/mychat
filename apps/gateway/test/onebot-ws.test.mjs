@@ -157,3 +157,47 @@ test("send_private_msg accepts a base64 voice segment", async () => {
   ws.close();
   await gw.close();
 });
+
+function wavBuffer(seconds, sampleRate = 8000) {
+  const byteRate = sampleRate * 2;
+  const data = Buffer.alloc(byteRate * seconds);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+test("send_private_msg reports the WAV duration", async () => {
+  const gw = await startGateway();
+  const ws = await connect(gw.port);
+
+  const audio = wavBuffer(1);
+  await callAction(
+    ws,
+    "send_private_msg",
+    {
+      user_id: 10001,
+      message: [
+        { type: "record", data: { file: "base64://" + audio.toString("base64") } }
+      ]
+    },
+    "voice-2"
+  );
+
+  const call = gw.calls[0];
+  assert.ok(call.media[0].durationMS >= 950 && call.media[0].durationMS <= 1050);
+
+  ws.close();
+  await gw.close();
+});

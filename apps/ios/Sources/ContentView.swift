@@ -198,10 +198,14 @@ struct ContentView: View {
                 shape: shape
             )
         } else if message.hasImageSegment {
-            mediaPlaceholder("图片消息", isBot: message.isBot, shape: shape)
+            mediaPlaceholder(mediaTitle(for: message), isBot: message.isBot, shape: shape)
         } else {
             bubble(message.text, isBot: message.isBot, shape: shape)
         }
+    }
+
+    private func mediaTitle(for message: Message) -> String {
+        message.storedSegments.contains { $0.kind == "sticker" } ? "表情消息" : "图片消息"
     }
 
     private func mediaPlaceholder(

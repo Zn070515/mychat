@@ -40,6 +40,7 @@ export interface OneBotMediaInput {
   kind: "image" | "voice";
   bytes: Buffer;
   mime: string;
+  durationMS?: number;
 }
 
 export interface OneBotPrivateMessageInput {

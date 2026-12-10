@@ -43,7 +43,7 @@ struct VoiceBubbleView: View {
                 }
             }
             .padding(.horizontal, MCTheme.Space.m)
-            .padding(.vertical, 9)
+            .padding(.vertical, 13)
             .frame(width: width, alignment: isBot ? .leading : .trailing)
             .background(
                 UnevenRoundedRectangle.chat(isBot: isBot, shape: shape)
@@ -58,7 +58,7 @@ struct VoiceBubbleView: View {
         }
         .buttonStyle(PressableButtonStyle())
         .accessibilityLabel(
-            "语音消息，\(seconds) 秒，\(playing ? "正在播放" : "轻点播放")"
+            "语音消息，\(seconds) 秒，\(playing ? "正在播放，轻点停止" : "轻点播放")"
         )
     }
 
@@ -71,7 +71,7 @@ struct VoiceBubbleView: View {
     private func duration(_ seconds: Int, tint: Color) -> some View {
         Text("\(seconds)″")
             .font(.caption.weight(.medium))
-            .foregroundStyle(tint.opacity(0.75))
+            .foregroundStyle(tint)
             .monospacedDigit()
     }
 }
