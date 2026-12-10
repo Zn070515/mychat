@@ -22,9 +22,10 @@ struct ClientIdentity {
         guard SecPKCS12Import(data as CFData, options, &items) == errSecSuccess,
               let entries = items as? [[String: Any]],
               let entry = entries.first,
-              let identity = entry[kSecImportItemIdentity as String] as? SecIdentity else {
+              let rawIdentity = entry[kSecImportItemIdentity as String] else {
             return nil
         }
+        let identity = rawIdentity as! SecIdentity
         let certificates = (entry[kSecImportItemCertChain as String] as? [SecCertificate]) ?? []
         return ClientIdentity(identity: identity, certificates: certificates)
     }
