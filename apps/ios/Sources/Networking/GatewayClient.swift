@@ -173,7 +173,8 @@ final class GatewayClient {
     private func openWebSocket() {
         var components = URLComponents(url: AppConfig.webSocketURL, resolvingAgainstBaseURL: false)
         components?.queryItems = [
-            URLQueryItem(name: "after", value: String(cursor()))
+            URLQueryItem(name: "after", value: String(cursor())),
+            URLQueryItem(name: "events", value: "delivery")
         ]
         guard let url = components?.url else {
             state = .failed("无效的 WebSocket 地址")

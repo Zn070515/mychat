@@ -131,3 +131,24 @@ test("a bad access token is rejected", async () => {
     await gw.close();
   }
 });
+
+test("delivery events only reach clients that opt in", async () => {
+  const gw = await startHub();
+  try {
+    const plain = await connect(gw.port);
+    const opted = await connect(gw.port, "?access_token=test-token&events=delivery");
+
+    gw.hub.broadcastDelivery(7, { transport: "sent", runtime: "accepted" });
+    await waitFor(() => opted.messages.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    assert.equal(plain.messages.length, 0);
+    assert.equal(opted.messages[0].type, "message.delivery");
+    assert.equal(opted.messages[0].seq, 7);
+
+    plain.ws.close();
+    opted.ws.close();
+  } finally {
+    await gw.close();
+  }
+});

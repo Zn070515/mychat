@@ -25,7 +25,7 @@ const app = buildServer({
   gatewayToken: config.gatewayToken,
   companion,
   onDeliveryChanged: (seq, delivery) => {
-    clientHub.broadcastEvent({ type: "message.delivery", seq, delivery });
+    clientHub.broadcastDelivery(seq, delivery);
   }
 });
 
