@@ -240,18 +240,29 @@ final class GatewayClient {
                 @unknown default:
                     continue
                 }
-                let event = try decoder.decode(MessageCreatedEvent.self, from: data)
-                guard event.type == "message.created" else { continue }
-                insert(event.message)
-                if event.message.sender == "bot" {
-                    clearAwaitingReply()
+                let event = try decoder.decode(ServerEvent.self, from: data)
+                switch event.type {
+                case "message.created":
+                    guard let message = event.message else { continue }
+                    insert(message)
+                    if message.sender == "bot" {
+                        clearAwaitingReply()
+                    }
+                    if message.sender == "bot", isRecent(message.created_at) {
+                        LocalNotifier.shared.notify()
+                    }
+                    reconnectAttempt = 0
+                    if state != .connected { state = .connected }
+                    if !pendingSends.isEmpty { await flushPending() }
+
+                case "message.delivery":
+                    if let seq = event.seq, let delivery = event.delivery {
+                        applyDelivery(seq: seq, delivery: delivery)
+                    }
+
+                default:
+                    continue
                 }
-                if event.message.sender == "bot", isRecent(event.message.created_at) {
-                    LocalNotifier.shared.notify()
-                }
-                reconnectAttempt = 0
-                if state != .connected { state = .connected }
-                if !pendingSends.isEmpty { await flushPending() }
             } catch {
                 if Task.isCancelled { return }
                 lastError = error.localizedDescription
@@ -399,9 +410,28 @@ final class GatewayClient {
         var descriptor = FetchDescriptor<Message>(predicate: #Predicate { $0.seq == seq })
         descriptor.fetchLimit = 1
         let existing = (try? modelContext.fetch(descriptor)) ?? []
-        guard existing.isEmpty else { return }
+        if let message = existing.first {
+            apply(delivery: gateway.delivery, to: message)
+            return
+        }
         guard let message = Message(gateway: gateway) else { return }
         modelContext.insert(message)
+        saveContext()
+    }
+
+    private func applyDelivery(seq: Int, delivery: GatewayDelivery) {
+        var descriptor = FetchDescriptor<Message>(predicate: #Predicate { $0.seq == seq })
+        descriptor.fetchLimit = 1
+        guard let message = (try? modelContext.fetch(descriptor))?.first else { return }
+        apply(delivery: delivery, to: message)
+    }
+
+    private func apply(delivery: GatewayDelivery?, to message: Message) {
+        guard let delivery else { return }
+        guard message.transportState != delivery.transport
+            || message.runtimeState != delivery.runtime else { return }
+        message.transportState = delivery.transport
+        message.runtimeState = delivery.runtime
         saveContext()
     }
 

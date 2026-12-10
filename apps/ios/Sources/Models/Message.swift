@@ -13,6 +13,10 @@ final class Message {
     var clientMsgId: String?
     var botMessageId: String?
     var createdAt: Date
+    /// Two independent delivery facts projected by the gateway; nil for bot
+    /// messages and for rows written before the projection existed.
+    var transportState: String?
+    var runtimeState: String?
 
     init(
         seq: Int,
@@ -24,7 +28,9 @@ final class Message {
         text: String,
         clientMsgId: String?,
         botMessageId: String?,
-        createdAt: Date
+        createdAt: Date,
+        transportState: String? = nil,
+        runtimeState: String? = nil
     ) {
         self.seq = seq
         self.id = id
@@ -36,6 +42,8 @@ final class Message {
         self.clientMsgId = clientMsgId
         self.botMessageId = botMessageId
         self.createdAt = createdAt
+        self.transportState = transportState
+        self.runtimeState = runtimeState
     }
 
     convenience init?(gateway: GatewayMessage) {
@@ -53,7 +61,9 @@ final class Message {
             text: gateway.text,
             clientMsgId: gateway.client_msg_id,
             botMessageId: gateway.bot_message_id,
-            createdAt: date
+            createdAt: date,
+            transportState: gateway.delivery?.transport,
+            runtimeState: gateway.delivery?.runtime
         )
     }
 

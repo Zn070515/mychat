@@ -145,7 +145,18 @@ struct ContentView: View {
                 Spacer(minLength: 44)
             } else {
                 Spacer(minLength: 56)
-                bubble(message.text, isBot: false, shape: shape)
+                VStack(alignment: .trailing, spacing: MCTheme.Space.xxs) {
+                    bubble(message.text, isBot: false, shape: shape)
+                    if shape.isLast,
+                       let status = DeliveryStatus.label(
+                           transport: message.transportState,
+                           runtime: message.runtimeState
+                       ) {
+                        Text(status)
+                            .font(.caption2)
+                            .foregroundStyle(MCColor.textMuted)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -156,7 +167,14 @@ struct ContentView: View {
 
     private func accessibilityLabel(for message: Message) -> String {
         let sender = message.isBot ? "大肥鱼" : "我"
-        return "\(sender)，\(ChatRowBuilder.timeText(message.createdAt))，\(message.text)"
+        var parts = [sender, ChatRowBuilder.timeText(message.createdAt), message.text]
+        if let status = DeliveryStatus.label(
+            transport: message.transportState,
+            runtime: message.runtimeState
+        ) {
+            parts.append(status)
+        }
+        return parts.joined(separator: "，")
     }
 
     private func bubble(_ text: String, isBot: Bool, shape: ChatRow.RunShape) -> some View {

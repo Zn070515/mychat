@@ -1,5 +1,10 @@
 import Foundation
 
+struct GatewayDelivery: Codable, Sendable {
+    let transport: String
+    let runtime: String
+}
+
 struct GatewayMessage: Codable, Sendable {
     let id: String
     let seq: Int
@@ -11,11 +16,14 @@ struct GatewayMessage: Codable, Sendable {
     let client_msg_id: String?
     let bot_message_id: String?
     let created_at: String
+    let delivery: GatewayDelivery?
 }
 
-struct MessageCreatedEvent: Decodable, Sendable {
+struct ServerEvent: Decodable, Sendable {
     let type: String
-    let message: GatewayMessage
+    let message: GatewayMessage?
+    let seq: Int?
+    let delivery: GatewayDelivery?
 }
 
 struct SendMessageRequest: Encodable, Sendable {

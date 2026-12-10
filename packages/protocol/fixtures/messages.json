@@ -20,5 +20,20 @@
     "text": "你好，我是大肥鱼。",
     "bot_message_id": "10001",
     "created_at": "2026-12-09T10:00:01Z"
+  },
+  {
+    "id": "msg_0003",
+    "seq": 3,
+    "conversation_id": "main",
+    "direction": "in",
+    "sender": "user",
+    "type": "text",
+    "text": "带投递状态",
+    "client_msg_id": "cli_0003",
+    "created_at": "2026-12-09T10:00:02Z",
+    "delivery": {
+      "transport": "sent",
+      "runtime": "accepted"
+    }
   }
 ]

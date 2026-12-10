@@ -10,6 +10,15 @@ export type MessageDirection = "in" | "out";
 export type MessageSender = "user" | "bot";
 export type MessageType = "text";
 
+export type TransportState = "pending" | "sent" | "failed";
+export type RuntimeState = "unknown" | "accepted" | "replied" | "failed";
+
+/** Two independent facts: written to OneBot, and accepted/replied by Aurabot. */
+export interface MessageDelivery {
+  transport: TransportState;
+  runtime: RuntimeState;
+}
+
 export interface Message {
   id: string;
   seq: number;
@@ -21,6 +30,7 @@ export interface Message {
   client_msg_id?: string;
   bot_message_id?: string;
   created_at: string;
+  delivery?: MessageDelivery;
 }
 
 export interface SendMessageRequest {
@@ -57,3 +67,11 @@ export interface MessageCreatedEvent {
   type: "message.created";
   message: Message;
 }
+
+export interface MessageDeliveryEvent {
+  type: "message.delivery";
+  seq: number;
+  delivery: MessageDelivery;
+}
+
+export type ServerEvent = MessageCreatedEvent | MessageDeliveryEvent;

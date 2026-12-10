@@ -51,6 +51,19 @@
     "created_at": {
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["transport", "runtime"],
+      "properties": {
+        "transport": {
+          "enum": ["pending", "sent", "failed"]
+        },
+        "runtime": {
+          "enum": ["unknown", "accepted", "replied", "failed"]
+        }
+      }
     }
   }
 }

@@ -37,7 +37,8 @@ final class MyChatTests: XCTestCase {
             text: "hi",
             client_msg_id: "c1",
             bot_message_id: nil,
-            created_at: "2026-12-10T10:00:00.000Z"
+            created_at: "2026-12-10T10:00:00.000Z",
+            delivery: nil
         )
         guard let first = Message(gateway: gateway) else {
             return XCTFail("message conversion failed")
