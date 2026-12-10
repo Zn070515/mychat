@@ -1,17 +1,19 @@
 import Foundation
 import Security
 
-/// Server trust: accept the gateway's self-signed certificate only when the
-/// leaf matches the bundled DER. Client trust: present the injected client
-/// identity so nginx can authenticate the device without a typed token.
+/// Server trust: the bundled certificate is installed as the only anchor and
+/// the challenge's trust (including its host policy) is evaluated against it.
+/// Client trust: present the injected client identity so nginx can
+/// authenticate the device without a typed token.
 final class PinnedSessionDelegate: NSObject, URLSessionDelegate {
     static let shared = PinnedSessionDelegate()
 
-    private let pinnedCertificate: Data? = {
-        guard let url = Bundle.main.url(forResource: "gateway", withExtension: "cer") else {
+    private let pinnedCertificate: SecCertificate? = {
+        guard let url = Bundle.main.url(forResource: "gateway", withExtension: "cer"),
+              let data = try? Data(contentsOf: url) else {
             return nil
         }
-        return try? Data(contentsOf: url)
+        return SecCertificateCreateWithData(nil, data as CFData)
     }()
 
     func urlSession(
@@ -35,12 +37,13 @@ final class PinnedSessionDelegate: NSObject, URLSessionDelegate {
         case NSURLAuthenticationMethodServerTrust:
             guard let trust = challenge.protectionSpace.serverTrust,
                   let pinnedCertificate else {
-                completionHandler(.performDefaultHandling, nil)
+                completionHandler(.cancelAuthenticationChallenge, nil)
                 return
             }
-            let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate]
-            guard let leaf = chain?.first,
-                  SecCertificateCopyData(leaf) as Data == pinnedCertificate else {
+            SecTrustSetAnchorCertificates(trust, [pinnedCertificate] as CFArray)
+            SecTrustSetAnchorCertificatesOnly(trust, true)
+            var error: CFError?
+            guard SecTrustEvaluateWithError(trust, &error) else {
                 completionHandler(.cancelAuthenticationChallenge, nil)
                 return
             }
