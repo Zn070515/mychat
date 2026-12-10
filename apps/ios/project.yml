@@ -28,6 +28,9 @@ targets:
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            10.66.66.1:
+              NSExceptionAllowsInsecureHTTPLoads: true
         API_HOST: $(API_HOST)
         API_PORT: $(API_PORT)
     settings:
