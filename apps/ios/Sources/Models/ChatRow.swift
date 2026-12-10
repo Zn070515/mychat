@@ -54,11 +54,16 @@ enum ChatRowBuilder {
             rows.append(ChatRow(id: "m-\(message.seq)", content: .message(message, shapes[index])))
         }
 
-        let pendingShapes = pendingShapes(for: pending)
-        for index in pending.indices {
-            let message = pending[index]
+        // A confirmed message carries the client_msg_id it was sent with. If
+        // the pending row outlives its confirmation (failed save, race with
+        // the WS echo), the transcript would show the same text twice.
+        let confirmedClientIds = Set(messages.compactMap(\.clientMsgId))
+        let visiblePending = pending.filter { !confirmedClientIds.contains($0.clientMsgId) }
+        let pendingShapeList = pendingShapes(for: visiblePending)
+        for index in visiblePending.indices {
+            let message = visiblePending[index]
             rows.append(
-                ChatRow(id: "p-\(message.clientMsgId)", content: .pending(message, pendingShapes[index]))
+                ChatRow(id: "p-\(message.clientMsgId)", content: .pending(message, pendingShapeList[index]))
             )
         }
 

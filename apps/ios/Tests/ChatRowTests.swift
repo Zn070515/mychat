@@ -4,7 +4,12 @@ import XCTest
 final class ChatRowTests: XCTestCase {
     private let base = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func message(_ seq: Int, sender: String = "bot", at date: Date) -> Message {
+    private func message(
+        _ seq: Int,
+        sender: String = "bot",
+        clientMsgId: String? = nil,
+        at date: Date
+    ) -> Message {
         Message(
             seq: seq,
             id: "m-\(seq)",
@@ -13,7 +18,7 @@ final class ChatRowTests: XCTestCase {
             sender: sender,
             type: "text",
             text: "text-\(seq)",
-            clientMsgId: nil,
+            clientMsgId: clientMsgId,
             botMessageId: nil,
             createdAt: date
         )
@@ -135,6 +140,21 @@ final class ChatRowTests: XCTestCase {
             ChatRow.RunShape(isFirst: false, isLast: true),
             .single
         ])
+    }
+
+    func testPendingRowDisappearsOnceItsMessageIsConfirmed() {
+        let rows = ChatRowBuilder.rows(
+            messages: [
+                message(1, sender: "user", clientMsgId: "c1", at: base)
+            ],
+            pending: [
+                PendingMessage(clientMsgId: "c1", text: "text-1", createdAt: base.addingTimeInterval(5))
+            ],
+            now: base.addingTimeInterval(10)
+        )
+
+        XCTAssertEqual(messageShapes(in: rows).count, 1)
+        XCTAssertTrue(pendingShapes(in: rows).isEmpty)
     }
 
     func testEmptyTranscriptProducesNoRows() {

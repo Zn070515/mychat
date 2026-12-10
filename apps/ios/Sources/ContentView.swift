@@ -439,10 +439,22 @@ struct ContentView: View {
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        draft = ""
+        clearDraft()
         sendTick += 1
-        inputFocused = true
         Task { await client?.send(text) }
+    }
+
+    /// A focused TextField does not refresh its display while an IME
+    /// composition is active, so clearing the binding can leave the composed
+    /// text visible. Resign focus first, clear, then bring the keyboard back.
+    private func clearDraft() {
+        inputFocused = false
+        draft = ""
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard scenePhase == .active else { return }
+            inputFocused = true
+        }
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
