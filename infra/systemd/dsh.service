@@ -1,0 +1,27 @@
+[Unit]
+Description=MyChat DSH host (Aurabot plugin)
+After=network-online.target gateway.service
+Wants=network-online.target gateway.service
+
+[Service]
+Type=simple
+User=mychat
+Group=mychat
+WorkingDirectory=/opt/dsh
+EnvironmentFile=/etc/mychat/dsh.env
+Environment=HOME=/var/lib/mychat
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/node --import tsx/esm apps/cli/src/bin.ts --profile mychat --no-open --port 18090
+Restart=always
+RestartSec=5
+
+# 最小权限
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mychat
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

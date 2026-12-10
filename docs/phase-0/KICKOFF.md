@@ -7,11 +7,11 @@
 >
 > 执行状态（2026-12-10）：Wave A 本地骨架已完成（A1 / A3 / A5 部分 / A6 代码）。
 > 公开仓库（A2）已创建；CI 已实跑：server-ci 绿，**P0-01 通过**（macos-15-arm64 / Xcode 16.4 / XcodeGen 2.49.0）。
-> **P0-08 通过**（本地 + ECS/WireGuard）：headless DSH + Aurabot 经 OneBot v11 WS 完成私有文本双向消息，未登录 QQ。
-> **P0-09 / P0-10 通过**（文本链路）：purpose 定时主动消息可达；客户端重连、gateway 重启、Aurabot 停机补发、双中断恢复均无重复/丢失。
-> **ECS gateway 已部署**：systemd 只绑 `10.66.66.1:18080`；**P0-06 部分通过**（Windows 经 iPhone 热点/蜂窝；iPhone 本机 app 待测）；**P0-11 已采样**（gateway ≈ 37 MiB）。
-> 原以太网封 WireGuard 握手；热点/蜂窝可用，长期网络方案（Tailscale / UDP 443）待定。iOS 真机、Bark、24h soak 尚未验证。
-> 证据见 `acceptance/wave-a-local.md`、`acceptance/P0-01.md`、`acceptance/P0-06.md`、`acceptance/P0-08.md`、`acceptance/P0-09.md`、`acceptance/P0-10.md`、`acceptance/P0-11.md`、`acceptance/dsh-p1-patches.md`。
+> **P0-08 通过**（本地 + ECS/WireGuard 热点 + ECS 全栈）：DSH + Aurabot 已迁到 ECS 常驻，经 OneBot v11 WS 完成私有文本双向消息，未登录 QQ。
+> **P0-09 / P0-10 通过**（本地文本链路）：purpose 定时主动消息可达；客户端重连、gateway 重启、Aurabot 停机补发、双中断恢复均无重复/丢失。
+> **ECS 全栈已部署**：gateway + DSH + Aurabot 均 systemd enabled，gateway 只绑 `10.66.66.1:18080`；**P0-11 通过**（gateway ≈ 62 MiB，DSH+Aurabot ≈ 276 MiB，2C2G 可跑；完整 build 需 4 GB 或在本地构建）；**P0-06 部分通过**（Windows 经 iPhone 热点/蜂窝；iPhone 本机 app 待测）。
+> 正式产品方向：全部常驻 ECS 24/7，本地只做开发/验证。原以太网封 WireGuard 握手，客户端接入可用 Tailscale/SSH；iOS 真机、Bark、24h soak 尚未验证。
+> 证据见 `acceptance/wave-a-local.md`、`acceptance/P0-01.md`、`acceptance/P0-06.md`、`acceptance/P0-08.md`、`acceptance/P0-09.md`、`acceptance/P0-10.md`、`acceptance/P0-11.md`、`acceptance/dsh-p1-patches.md`、`../infra/ecs/DEPLOY.md`。
 
 ---
 

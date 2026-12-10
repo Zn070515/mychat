@@ -145,7 +145,80 @@ node infra/scripts/p0-08-chat.mjs
    - WireGuard 改 UDP 443（需安全组/ACL 放行 443；若拦截是 DPI 则无效）；
    - 继续用热点（临时，耗流量）。
 
-## 8. 收尾与轮换
+## 8. DSH + Aurabot 全栈
+
+> 正式产品：gateway + DSH + Aurabot 全部常驻 ECS；本地只做开发/验证。
+
+### 8.1 源码与构建
+
+- DSH fork `mychat/p1-core-patches` @ `755e78cf67` → `/opt/dsh`。
+- Aurabot v1.3.2 + 本地 `bfd027c` → `/opt/dsh-aurabot-qq`。
+- **2C2G 上不要跑完整 DSH build**：host tsc 会 OOM/swap。实际做法：
+  - client libs 在工作站同一 commit 构建后，把 `packages/*/*/lib` 打包 scp 到 `/opt/dsh`；
+  - native addon 在 ECS 上单独构建：
+    ```bash
+    cd /opt/dsh
+    sudo -u mychat env HOME=/var/lib/mychat pnpm run build:native-system
+    # 产物：native/system/packages/linux-x64/bin/glibc/system.node
+    ```
+
+### 8.2 Profile / 配置 / 密钥
+
+- `/var/lib/mychat/.dsh/profiles/mychat/package.json`：
+  - `dsh-aurabot-qq: "file:/opt/dsh-aurabot-qq"`
+  - bundles：`@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`、`dsh-aurabot-qq`
+- `/var/lib/mychat/.dsh/plugins-data/aurabot/config.json`：
+  - `workspaceDir=/var/lib/mychat/Aurabot/qq-chats`
+  - `snowluma.dir=/var/lib/mychat/Aurabot/snowluma`
+  - `snowluma.wsUrl=ws://10.66.66.1:18080/onebot/v11/ws`
+  - `snowluma.wsToken=<ONEBOT_ACCESS_TOKEN>`
+  - `model.compactionThresholdRatio=0.25`、`compactionRetainRatio=0.15`
+- `/etc/mychat/dsh.env`：`DEEPSEEK_API_KEY=...`，`0600`，不入库。
+- profile 安装（Aurabot 是纯 JS，无额外依赖）：
+  ```bash
+  cd /var/lib/mychat/.dsh/profiles/mychat
+  sudo -u mychat env HOME=/var/lib/mychat pnpm install
+  ```
+
+### 8.3 systemd
+
+`infra/systemd/dsh.service` → `/etc/systemd/system/dsh.service`：
+
+- `User=mychat`、`WorkingDirectory=/opt/dsh`
+- `EnvironmentFile=/etc/mychat/dsh.env`
+- `ExecStart=/usr/local/bin/node --import tsx/esm apps/cli/src/bin.ts --profile mychat --no-open --port 18090`
+- `After=gateway.service`、`Restart=always`
+
+```bash
+systemctl daemon-reload
+systemctl enable --now dsh
+```
+
+DSH web 只监听 `127.0.0.1:18090`，不要暴露公网。
+
+### 8.4 验证与资源
+
+```bash
+systemctl is-active dsh gateway   # active / active
+cd /opt/mychat
+MYCHAT_BASE=http://10.66.66.1:18080 MYCHAT_TOKEN=<GATEWAY_TOKEN> \
+  node infra/scripts/p0-08-chat.mjs
+```
+
+实测：
+
+```text
+bot[5]: 主人好，我是大肥鱼，午饭吃了没
+PASS: received 1 bot message(s)
+```
+
+资源（2C2G）：DSH+Aurabot ≈ 276 MiB（峰值 355 MB），gateway ≈ 62 MiB；ECS used 714 / 1740 MB，swap 0。运行时够用；完整 build 需 4 GB 或在本地构建。
+
+### 8.5 客户端接入
+
+校园网会丢 WireGuard 握手，客户端可用 Tailscale / SSH 隧道或 iPhone 蜂窝 WireGuard；服务端 24/7 本身不受影响。正式产品再上域名 + TLS。
+
+## 9. 收尾与轮换
 
 - 客户端配置导入后，删除 ECS 上临时保存的 `win.conf` / `iphone.conf` 与客户端私钥。
 - 把 `gateway.env` 里的测试 token 换成随机值；轮换后同步更新 Aurabot 配置与客户端脚本。

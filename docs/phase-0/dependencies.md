@@ -8,6 +8,7 @@
 | 依赖 | 来源 | 版本/commit | 许可证 | 用途 | 信任级别 | 锁定位置 | 状态 |
 |---|---|---|---|---|---|---|---|
 | Node.js | nodejs/node | 24 LTS（CI 目标）；本机 Wave A 26.4.0；ECS 24.24.0 | MIT | 服务端运行时 | 高 | `.nvmrc`、`package.json#engines` | 候选（CI、ECS P0-08/P0-11 已验证） |
+| pnpm | pnpm/pnpm | 11.28.5 | MIT | DSH workspace/依赖安装 | 中 | DSH `packageManager` | 候选（ECS/workstation） |
 | TypeScript | microsoft/TypeScript | 5.9.3 | Apache-2.0 | 类型系统 | 中 | `package-lock.json` | 候选 |
 | npm workspaces | Node 内置 | 随 Node | — | 包管理 | 高 | `package.json` | 候选 |
 | better-sqlite3 | WiseLibs/better-sqlite3 | 13.2.0 | MIT | SQLite 驱动 | 中 | `package-lock.json` | 候选 |
@@ -22,8 +23,8 @@
 
 | 依赖 | 来源 | 版本/commit | 许可证 | 用途 | 信任级别 | 锁定位置 | 状态 |
 |---|---|---|---|---|---|---|---|
-| DeepSeek Harness | deepseek-ai/deepseek-harness | 待实测 | 见仓库 | Agent Harness | 高 | 本地部署记录 | 候选 |
-| Aurabot | aureth-labs/dsh-aurabot-qq | 18a2f68f895d1181b11141731941523460db6ef5（v1.3.2，2026-12-05） | MIT（已核实） | 陪伴插件 | 高 | 部署记录 + 审查记录 | 候选（B1 已扫描） |
+| DeepSeek Harness | deepseek-ai/deepseek-harness | 0.2.1-rc.2 + fork `mychat/p1-core-patches` @ `755e78cf67` | 见仓库 | Agent Harness | 高 | `infra/ecs/DEPLOY.md` | 候选（ECS 全栈 P0-08 通过） |
+| Aurabot | aureth-labs/dsh-aurabot-qq | 18a2f68f895d1181b11141731941523460db6ef5（v1.3.2，2026-12-05）+ 本地 `3747399` / `bfd027c` | MIT（已核实） | 陪伴插件 | 高 | `infra/ecs/DEPLOY.md` + 审查记录 | 候选（ECS 全栈 P0-08 通过） |
 | OneBot v11 | botuniverse/onebot-11 | 协议标准 | — | 协议 | — | `packages/protocol` | 协议 |
 
 ## 3. 开发、分发与诊断
@@ -96,9 +97,12 @@ Slipway、XWinCode、SideTap、WebDriverAgent、Appium、NapCat、SnowLuma、Flu
 | ECS | 阿里云 2C2G / Ubuntu 24.04.5 / cn-hangzhou |
 | Node / npm | 24.24.0 / 11.21.3 |
 | WireGuard | 1.0.20210914（Ubuntu apt） |
-| gateway | systemd `active`，只绑 `10.66.66.1:18080`；约 37 MiB |
-| 验证 | WireGuard 握手（Windows 经 iPhone 热点/蜂窝）；`healthz`；P0-08 真实 Aurabot 回包 |
-| 未验证 | iPhone 本机 WireGuard app；原以太网封 WireGuard 握手；24h soak |
+| gateway | systemd `enabled/active`，只绑 `10.66.66.1:18080`；约 62.2 MiB |
+| DSH + Aurabot | systemd `enabled/active`；约 275.7 MiB（峰值 354.7 MB）；常驻 ECS |
+| ECS 内存 | used 714 / 1740 MB；swap 0 |
+| 验证 | WireGuard 握手（Windows 经 iPhone 热点/蜂窝）；`healthz`；**ECS 全栈 P0-08** `bot[5]` 真实回包；gateway `outbound seq=5` |
+| 构建 | 2C2G 完整 DSH build 会 OOM/swap；client libs 在 Windows 同一 commit 构建后 scp，native addon 在 ECS 构建；完整构建建议 4 GB |
+| 未验证 | iPhone 本机 WireGuard app；原以太网封 WireGuard 握手；P0-09/P0-10 在 ECS 全栈重跑；24h soak |
 | 原生模块 | `better-sqlite3@13.2.0`，`:memory:` `select 1` → `{"x":1}` |
 | 未验证 | Node 24 CI、iOS 编译、XcodeGen 生成、真机、Aurabot |
 
