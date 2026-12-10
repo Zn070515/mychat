@@ -131,9 +131,12 @@ node infra/scripts/p0-08-chat.mjs
 ```bash
 apt-get install -y nginx
 install -d -m 0755 /etc/mychat/tls
-openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+openssl req -x509 -newkey rsa:2048 -nodes -days 397 \
   -subj '/CN=MyChat Gateway' \
   -addext 'subjectAltName=IP:<ECS_PUBLIC_IP>,IP:10.66.66.1' \
+  -addext 'keyUsage=critical,digitalSignature,keyEncipherment' \
+  -addext 'extendedKeyUsage=serverAuth' \
+  -addext 'basicConstraints=critical,CA:FALSE' \
   -keyout /etc/mychat/tls/gateway.key -out /etc/mychat/tls/gateway.crt
 chmod 600 /etc/mychat/tls/gateway.key
 ```
