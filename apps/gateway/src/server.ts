@@ -182,10 +182,11 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       generated_at: new Date().toISOString(),
       capabilities: {
         "chat.text": "available",
-        "chat.image": "disabled",
-        "chat.voice": "disabled",
+        // Images are stored and transported; rendering is still a placeholder.
+        "chat.image": "transport_only",
+        "chat.voice": "available",
         "ai.vision": "unconfigured",
-        "ai.tts": "unconfigured",
+        "ai.tts": "available",
         "ai.asr": "unconfigured",
         "ai.image_generation": "unconfigured",
         "companion.memory": companion,
