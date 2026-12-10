@@ -126,3 +126,13 @@ GET /v1/companion/purpose           -> /aurabot/api/purpose/status
 1. **Gateway 只读代理（不改 Aurabot）**：7 个白名单端点 + 能力投影 + 缓存 + 503 降级。
 2. **最小 Aurabot 模块**（需确认）：`personas.current()` 投影 + 事件记录到文件，用于验证 ACK。
 3. **ADR-012/014**：Bridge 边界与能力协商。
+
+## 8. 部署结果（2026-12-10 21:23）
+
+- ECS 仓库从 `phase-0/wave-a` 切到 `main`（`448b9d3`）；原 clone 的 fetch refspec 只指向已删除分支，先改为全量 refspec。
+- 数据库备份：`/var/lib/mychat/backups/mychat-20261210-212322.db`。
+- `gateway.service` 重启成功，`/healthz` 200，`PRAGMA user_version = 2`；ECS 上 32 个 gateway 用例全绿。
+- `/v1/capabilities`：`companion.{memory,mood,autonomy} = available`。
+- `/v1/companion/mood`：200，10 个情绪项，带向量。
+- ACK 实测：`POST /v1/delivery/ack {seq:37,state:"accepted"}` → outbox `sent | accepted`。
+- `mychat-bridge` 模块热加载成功；`mychat-probe` 已从线上移除（`moduleOff`），apex 不需要重启 dsh。
