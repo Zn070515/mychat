@@ -38,7 +38,7 @@
 | gitleaks-action | gitleaks/gitleaks-action | v3.0.0 / e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e | MIT | secret 扫描 | 高 | `.github/workflows/server-ci.yml` | 候选 |
 | pymobiledevice3 | doronz88/pymobiledevice3 | 待实测 | GPL-3.0（待复核） | Windows 真机诊断 | 高 | 本地工具版本记录 | 候选 |
 | iphone-cli | HyunSeob/iphone-cli | 待实测 | 待复核 | Agent 操作真机 | 高 | 本地工具版本记录 | 候选 |
-| iLoader | nab138/iloader | 待实测 | 待复核 | Windows 签名安装 | 高 | 本地工具版本记录 | 候选 |
+| iLoader | nab138/iloader | 2.4.3（P0-02 已用） | 待复核 | Windows 签名安装 | 高 | 本地工具版本记录 | 候选（P0-02 已验证） |
 | SideStore | SideStore/SideStore | 待实测 | 待复核 | 续签 | 高 | 设备端版本记录 | 候选 |
 | LocalDevVPN | SideStore 生态 | 待实测 | 待复核 | 续签辅助 | 高 | 设备端版本记录 | 候选 |
 
@@ -46,7 +46,7 @@
 
 | 依赖 | 来源 | 版本/commit | 许可证 | 用途 | 信任级别 | 锁定位置 | 状态 |
 |---|---|---|---|---|---|---|---|
-| WireGuard | wireguard.com | 1.0.20210914（Ubuntu 24.04 apt）；Windows / iPhone 客户端已装 | GPL-2.0 | 私有网络 | 高 | `infra/wireguard/` | 候选（P0-06 通过：iPhone 蜂窝 + Windows 热点） |
+| WireGuard | wireguard.com | 1.0.20210914（Ubuntu 24.04 apt）；Windows / iPhone 客户端已装 | GPL-2.0 | 私有网络 | 高 | `infra/wireguard/` | 候选（P0-06 部分通过：HTTP/握手；WS 待 App） |
 | Bark | Finb/Bark | 待实测 | MIT | iOS 通知接收 | 中 | 设备端 | 候选 |
 | bark-server | Finb/bark-server | 可选 | MIT | 自托管推送 | 中 | 部署记录 | 可选 |
 | systemd | systemd | 随 ECS 发行版（Ubuntu 24.04） | LGPL-2.1 | 进程管理 | 高 | `infra/systemd/` | 候选（ECS P0-08/P0-11 已验证） |
@@ -102,7 +102,7 @@ Slipway、XWinCode、SideTap、WebDriverAgent、Appium、NapCat、SnowLuma、Flu
 | ECS 内存 | used 714 / 1740 MB；swap 0 |
 | 验证 | WireGuard 握手（iPhone 蜂窝 + Windows 热点）；iPhone `healthz` / ECS handshake；**ECS 全栈 P0-08** `bot[5]` 真实回包；**P0-09** 主动消息 `bot[18]`；**P0-10** 四项（seq 9 / 13 / 14→15 / 16→17） |
 | 构建 | 2C2G 完整 DSH build 会 OOM/swap；client libs 在 Windows 同一 commit 构建后 scp，native addon 在 ECS 构建；完整构建建议 4 GB |
-| 未验证 | 原以太网封 WireGuard 握手（客户端改用蜂窝/Tailscale/SSH）；24h soak |
+| 未验证 | iPhone 蜂窝 WS（`/test-ws` 或 App）；原以太网封 WireGuard 握手（客户端改用蜂窝/Tailscale/SSH）；24h soak |
 | 原生模块 | `better-sqlite3@13.2.0`，`:memory:` `select 1` → `{"x":1}` |
 | 未验证 | Node 24 CI、iOS 编译、XcodeGen 生成、真机、Aurabot |
 

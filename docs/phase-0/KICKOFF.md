@@ -6,12 +6,12 @@
 > 定位：本文档是交给执行 Agent 的工程契约，不是产品需求文档
 >
 > 执行状态（2026-12-10）：Wave A 本地骨架已完成（A1 / A3 / A5 部分 / A6 代码）。
-> 公开仓库（A2）已创建；CI 已实跑：server-ci 绿，**P0-01 通过**（macos-15-arm64 / Xcode 16.4 / XcodeGen 2.49.0）。
+> 公开仓库（A2）已创建；CI 已实跑：server-ci 绿，**P0-01 通过**（macos-15-arm64 / Xcode 16.4 / XcodeGen 2.49.0）；**P0-02 通过**（iLoader 2.4.3 / iPhone 16 Pro / iOS 27.3 beta；覆盖安装数据保留）。
 > **P0-08 通过**（本地 + ECS/WireGuard 热点 + ECS 全栈）：DSH + Aurabot 已迁到 ECS 常驻，经 OneBot v11 WS 完成私有文本双向消息，未登录 QQ。
 > **P0-09 / P0-10 通过**（本地 + ECS 全栈文本链路）：purpose 定时主动消息可达；客户端重连、gateway 重启、Aurabot 停机补发、双中断恢复均无重复/丢失。
-> **ECS 全栈已部署**：gateway + DSH + Aurabot 均 systemd enabled，gateway 只绑 `10.66.66.1:18080`；**P0-11 通过**（gateway ≈ 62 MiB，DSH+Aurabot ≈ 276 MiB，2C2G 可跑；完整 build 需 4 GB 或在本地构建）；**P0-06 通过**（iPhone 本机蜂窝 + Windows 热点；校园以太网封 WireGuard）。
-> 正式产品方向：全部常驻 ECS 24/7，本地只做开发/验证。原以太网封 WireGuard 握手，客户端接入可用蜂窝/Tailscale/SSH；iOS 真机、Bark、24h soak 尚未验证。
-> 证据见 `acceptance/wave-a-local.md`、`acceptance/P0-01.md`、`acceptance/P0-06.md`、`acceptance/P0-08.md`、`acceptance/P0-09.md`、`acceptance/P0-10.md`、`acceptance/P0-11.md`、`acceptance/dsh-p1-patches.md`、`../infra/ecs/DEPLOY.md`。
+> **ECS 全栈已部署**：gateway + DSH + Aurabot 均 systemd enabled，gateway 只绑 `10.66.66.1:18080`；**P0-11 通过**（gateway ≈ 62 MiB，DSH+Aurabot ≈ 276 MiB，2C2G 可跑；完整 build 需 4 GB 或在本地构建）；**P0-06 部分通过**（iPhone 蜂窝 HTTP/握手；WS 待 App 或 `/test-ws`；校园以太网封 WireGuard）。
+> 正式产品方向：全部常驻 ECS 24/7，本地只做开发/验证。原以太网封 WireGuard 握手，客户端接入可用蜂窝/Tailscale/SSH；P0-03/04/05/07、Bark、24h soak 尚未验证，P0-06 的 WS 待补。
+> 证据见 `acceptance/wave-a-local.md`、`acceptance/P0-01.md`、`acceptance/P0-02.md`、`acceptance/P0-06.md`、`acceptance/P0-08.md`、`acceptance/P0-09.md`、`acceptance/P0-10.md`、`acceptance/P0-11.md`、`acceptance/dsh-p1-patches.md`、`../infra/ecs/DEPLOY.md`。
 
 ---
 
