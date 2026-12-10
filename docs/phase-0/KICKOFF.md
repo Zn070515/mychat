@@ -10,7 +10,7 @@
 > **P0-08 通过**（本地 + ECS/WireGuard 热点 + ECS 全栈）：DSH + Aurabot 已迁到 ECS 常驻，经 OneBot v11 WS 完成私有文本双向消息，未登录 QQ。
 > **P0-09 / P0-10 通过**（本地 + ECS 全栈文本链路）：purpose 定时主动消息可达；客户端重连、gateway 重启、Aurabot 停机补发、双中断恢复均无重复/丢失。
 > **ECS 全栈已部署**：gateway + DSH + Aurabot 均 systemd enabled，gateway 只绑 `10.66.66.1:18080`；**P0-11 通过**（gateway ≈ 62 MiB，DSH+Aurabot ≈ 276 MiB，2C2G 可跑；完整 build 需 4 GB 或在本地构建）；**P0-06 部分通过**（iPhone 蜂窝 HTTP/握手；WS 待 App 或 `/test-ws`；校园以太网封 WireGuard）。
-> 正式产品方向：全部常驻 ECS 24/7，本地只做开发/验证。原以太网封 WireGuard 握手，客户端接入可用蜂窝/Tailscale/SSH；P0-03/04/05/07、Bark、24h soak 尚未验证，P0-06 的 WS 待补。
+> 正式产品方向：全部常驻 ECS 24/7，本地只做开发/验证。原以太网封 WireGuard 握手，客户端接入可用蜂窝/Tailscale/SSH；**P0-03 部分通过**（syslog/崩溃导出成功，截图待设备亮屏）；**P0-04** 卡在 iOS 27.3 的 DDI/cryptex 安装；**P0-12 部分通过**（gitleaks/npm audit/端口扫描通过，Dependency Graph 待人工启用）；**24h soak 未执行**，以 ECS 6h 有界观测替代；P0-05/07、Bark、P0-06 的 App WS 尚未验证。
 > 证据见 `acceptance/wave-a-local.md`、`acceptance/P0-01.md`、`acceptance/P0-02.md`、`acceptance/P0-06.md`、`acceptance/P0-08.md`、`acceptance/P0-09.md`、`acceptance/P0-10.md`、`acceptance/P0-11.md`、`acceptance/dsh-p1-patches.md`、`../infra/ecs/DEPLOY.md`。
 
 ---
