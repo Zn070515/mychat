@@ -15,7 +15,7 @@ Phase 1 不再寻找新的外部项目，把已经跑通的「iPhone ↔ 公网 
 |---|---|
 | 真机链路 | iPhone 蜂窝 → 公网 8443（自签 TLS + mTLS + 证书固定）→ ECS gateway → Aurabot；无 VPN、无 token 输入 |
 | AI 运行时 | DSH + Aurabot 常驻 ECS（2C2G），主动消息、生命周期、资源测试已通过 |
-| 资源上限 | ECS 2 vCPU / 2 GB / 3 Mbps；gateway ≈62 MB、DSH+Aurabot ≈276 MB；**无本地推理/语音处理能力** |
+| 资源上限 | ECS 2 vCPU / 2 GB / 3 Mbps；gateway ≈62 MB、DSH+Aurabot ≈276 MB；**无本地推理/语音处理能力**；Aurabot 的 `voice`/`imageGen`/`song` 当前均为关闭 |
 | 客户端 | SwiftUI + SwiftData，WS 游标续传、心跳、指数退避、本地通知（仅前台/存活期） |
 | 可靠性 | 正常流程与部分故障场景通过；并发发送、崩溃窗口、长期离线未覆盖 |
 | 通知 | P0-07 失败并降级；用户不付费 Apple，APNs 关闭，只做本地通知 |
