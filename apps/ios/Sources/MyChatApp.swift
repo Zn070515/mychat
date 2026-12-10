@@ -13,7 +13,7 @@ struct MyChatApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
         }
         .modelContainer(for: [Message.self, TestRecord.self, PendingMessage.self])
     }
