@@ -18,6 +18,7 @@ export interface ClientWsOptions {
 export interface ClientHub {
   handleUpgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean;
   broadcast: (message: Message) => number;
+  broadcastEvent: (event: unknown) => number;
   close: () => Promise<void>;
 }
 
@@ -82,6 +83,18 @@ export function createClientWs(options: ClientWsOptions): ClientHub {
   }, options.heartbeatMs ?? 20_000);
   heartbeat.unref();
 
+  function broadcastEvent(event: unknown): number {
+    const payload = JSON.stringify(event);
+    let sent = 0;
+    for (const ws of clients) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(payload);
+        sent += 1;
+      }
+    }
+    return sent;
+  }
+
   return {
     handleUpgrade(req, socket, head) {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -100,16 +113,10 @@ export function createClientWs(options: ClientWsOptions): ClientHub {
     },
 
     broadcast(message) {
-      const payload = JSON.stringify({ type: "message.created", message });
-      let sent = 0;
-      for (const ws of clients) {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(payload);
-          sent += 1;
-        }
-      }
-      return sent;
+      return broadcastEvent({ type: "message.created", message });
     },
+
+    broadcastEvent,
 
     close() {
       return new Promise((resolve) => {

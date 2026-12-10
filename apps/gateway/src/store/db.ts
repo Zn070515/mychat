@@ -9,9 +9,9 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { Message } from "@mychat/protocol";
+import type { Message, MessageDelivery } from "@mychat/protocol";
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS messages (
@@ -50,6 +50,30 @@ CREATE TABLE IF NOT EXISTS inbox (
   state TEXT NOT NULL,
   received_at TEXT NOT NULL
 );
+
+`;
+
+const JOBS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS jobs (
+  job_id TEXT PRIMARY KEY,
+  job_type TEXT NOT NULL,
+  priority INTEGER NOT NULL,
+  status TEXT NOT NULL
+    CHECK (status IN ('queued', 'leased', 'retry_wait', 'succeeded', 'dead', 'cancelled')),
+  idempotency_key TEXT UNIQUE,
+  payload TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3,
+  run_after INTEGER NOT NULL,
+  lease_until INTEGER,
+  worker_id TEXT,
+  deadline INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  last_error TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_claim ON jobs(status, priority, run_after);
 `;
 
 export interface StoreOptions {
@@ -94,6 +118,97 @@ export interface StoreInfo {
   userVersion: number;
 }
 
+export type JobStatus =
+  | "queued"
+  | "leased"
+  | "retry_wait"
+  | "succeeded"
+  | "dead"
+  | "cancelled";
+
+export interface Job {
+  jobId: string;
+  jobType: string;
+  priority: number;
+  status: JobStatus;
+  idempotencyKey: string | null;
+  payload: unknown;
+  attempts: number;
+  maxAttempts: number;
+  runAfter: number;
+  leaseUntil: number | null;
+  workerId: string | null;
+  deadline: number | null;
+  createdAt: number;
+  updatedAt: number;
+  lastError: string | null;
+}
+
+interface JobRow {
+  job_id: string;
+  job_type: string;
+  priority: number;
+  status: string;
+  idempotency_key: string | null;
+  payload: string;
+  attempts: number;
+  max_attempts: number;
+  run_after: number;
+  lease_until: number | null;
+  worker_id: string | null;
+  deadline: number | null;
+  created_at: number;
+  updated_at: number;
+  last_error: string | null;
+}
+
+export interface EnqueueJobInput {
+  jobType: string;
+  payload: unknown;
+  priority?: number;
+  maxAttempts?: number;
+  runAfter?: number;
+  deadline?: number;
+  idempotencyKey?: string;
+  now?: number;
+}
+
+export interface ClaimJobInput {
+  workerId: string;
+  now?: number;
+  leaseMs?: number;
+}
+
+function toJob(row: JobRow): Job {
+  let payload: unknown = null;
+  try {
+    payload = JSON.parse(row.payload);
+  } catch {
+    payload = null;
+  }
+  return {
+    jobId: row.job_id,
+    jobType: row.job_type,
+    priority: row.priority,
+    status: row.status as JobStatus,
+    idempotencyKey: row.idempotency_key,
+    payload,
+    attempts: row.attempts,
+    maxAttempts: row.max_attempts,
+    runAfter: row.run_after,
+    leaseUntil: row.lease_until,
+    workerId: row.worker_id,
+    deadline: row.deadline,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastError: row.last_error
+  };
+}
+
+function retryDelayMs(attempts: number): number {
+  return Math.min(60_000, 1_000 * 2 ** Math.max(0, attempts - 1));
+}
+
 export interface Store {
   insertInbound(input: MessageInput): Message;
   insertOutbound(input: OutboundInput): Message;
@@ -107,6 +222,17 @@ export interface Store {
   markOutboxFailed(seq: number, error: string): void;
   markOutboxRuntimeAccepted(seq: number, at?: number): void;
   markOutboxRuntimeReplied(seq: number, at?: number): void;
+  enqueueJob(input: EnqueueJobInput): { job: Job; created: boolean };
+  claimJob(input: ClaimJobInput): Job | null;
+  heartbeatJob(input: { jobId: string; workerId: string; leaseMs: number; now?: number }): boolean;
+  completeJob(input: { jobId: string; workerId: string; now?: number }): boolean;
+  failJob(input: { jobId: string; workerId: string; error: string; now?: number }): {
+    status: "retry" | "dead";
+    job: Job;
+  };
+  reclaimExpiredJobs(now?: number): number;
+  getJob(jobId: string): Job | null;
+  jobStats(): Record<JobStatus, number>;
   markInbox(key: string, state?: string): void;
   hasInbox(key: string): boolean;
   info(): StoreInfo;
@@ -124,7 +250,15 @@ interface MessageRow {
   client_msg_id: string | null;
   bot_message_id: string | null;
   created_at: string;
+  transport_state: string | null;
+  runtime_state: string | null;
 }
+
+const MESSAGE_SELECT = `
+  SELECT m.*, o.transport_state AS transport_state, o.runtime_state AS runtime_state
+  FROM messages m
+  LEFT JOIN outbox o ON o.seq = m.seq
+`;
 
 export class StoreConflictError extends Error {
   constructor(message: string) {
@@ -134,6 +268,14 @@ export class StoreConflictError extends Error {
 }
 
 function toMessage(row: MessageRow): Message {
+  const delivery: MessageDelivery | undefined =
+    row.transport_state !== null
+      ? {
+          transport: row.transport_state as TransportState,
+          runtime: (row.runtime_state ?? "unknown") as RuntimeState
+        }
+      : undefined;
+
   return {
     id: row.id,
     seq: row.seq,
@@ -144,7 +286,8 @@ function toMessage(row: MessageRow): Message {
     text: row.text,
     ...(row.client_msg_id !== null ? { client_msg_id: row.client_msg_id } : {}),
     ...(row.bot_message_id !== null ? { bot_message_id: row.bot_message_id } : {}),
-    created_at: row.created_at
+    created_at: row.created_at,
+    ...(delivery !== undefined ? { delivery } : {})
   };
 }
 
@@ -156,6 +299,7 @@ function migrate(db: Database.Database): void {
   if (version === 0) {
     db.transaction(() => {
       db.exec(SCHEMA);
+      db.exec(JOBS_SCHEMA);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
     return;
@@ -170,6 +314,13 @@ function migrate(db: Database.Database): void {
         UPDATE outbox SET transport_state =
           CASE state WHEN 'sent' THEN 'sent' WHEN 'failed' THEN 'failed' ELSE 'pending' END;
       `);
+      db.pragma("user_version = 2");
+    })();
+  }
+
+  if (version <= 2) {
+    db.transaction(() => {
+      db.exec(JOBS_SCHEMA);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -231,7 +382,7 @@ function acquireLock(path: string): () => void {
 function createStore(db: Database.Database, releaseLock: () => void): Store {
   const insertInboundTx = db.transaction((input: MessageInput): Message => {
     const existing = db
-      .prepare("SELECT * FROM messages WHERE client_msg_id = ?")
+      .prepare(`${MESSAGE_SELECT} WHERE m.client_msg_id = ?`)
       .get(input.clientMsgId) as MessageRow | undefined;
 
     if (existing) {
@@ -258,12 +409,14 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
        VALUES (?, 'pending', 0, NULL, ?, ?)`
     ).run(seq, Date.now(), now);
 
-    return toMessage(db.prepare("SELECT * FROM messages WHERE seq = ?").get(seq) as MessageRow);
+    return toMessage(
+      db.prepare(`${MESSAGE_SELECT} WHERE m.seq = ?`).get(seq) as MessageRow
+    );
   });
 
   const insertOutboundTx = db.transaction((input: OutboundInput): Message => {
     const existing = db
-      .prepare("SELECT * FROM messages WHERE bot_message_id = ?")
+      .prepare(`${MESSAGE_SELECT} WHERE m.bot_message_id = ?`)
       .get(input.botMessageId) as MessageRow | undefined;
 
     if (existing) {
@@ -285,7 +438,9 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
       .run(`msg_${randomUUID()}`, input.conversationId, input.text, input.botMessageId, now);
 
     const seq = Number(info.lastInsertRowid);
-    return toMessage(db.prepare("SELECT * FROM messages WHERE seq = ?").get(seq) as MessageRow);
+    return toMessage(
+      db.prepare(`${MESSAGE_SELECT} WHERE m.seq = ?`).get(seq) as MessageRow
+    );
   });
 
   return {
@@ -298,7 +453,7 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
     },
 
     getMessage(seq) {
-      const row = db.prepare("SELECT * FROM messages WHERE seq = ?").get(seq) as
+      const row = db.prepare(`${MESSAGE_SELECT} WHERE m.seq = ?`).get(seq) as
         | MessageRow
         | undefined;
       return row ? toMessage(row) : null;
@@ -306,7 +461,7 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
 
     getByClientMsgId(clientMsgId) {
       const row = db
-        .prepare("SELECT * FROM messages WHERE client_msg_id = ?")
+        .prepare(`${MESSAGE_SELECT} WHERE m.client_msg_id = ?`)
         .get(clientMsgId) as MessageRow | undefined;
       return row ? toMessage(row) : null;
     },
@@ -315,7 +470,7 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
       const after = Math.max(0, Math.trunc(options.after ?? 0));
       const limit = Math.min(200, Math.max(1, Math.trunc(options.limit ?? 50)));
       const rows = db
-        .prepare("SELECT * FROM messages WHERE seq > ? ORDER BY seq ASC LIMIT ?")
+        .prepare(`${MESSAGE_SELECT} WHERE m.seq > ? ORDER BY m.seq ASC LIMIT ?`)
         .all(after, limit) as MessageRow[];
       const messages = rows.map(toMessage);
       const next_cursor =
@@ -382,6 +537,165 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
       db.prepare(
         "UPDATE outbox SET runtime_state = 'replied', runtime_acked_at = ? WHERE seq = ?"
       ).run(at, seq);
+    },
+
+    enqueueJob(input) {
+      const now = input.now ?? Date.now();
+      const insert = db.transaction(() => {
+        if (input.idempotencyKey) {
+          const existing = db
+            .prepare("SELECT * FROM jobs WHERE idempotency_key = ?")
+            .get(input.idempotencyKey) as JobRow | undefined;
+          if (existing) return { job: toJob(existing), created: false };
+        }
+
+        const jobId = `job_${randomUUID()}`;
+        db.prepare(
+          `INSERT INTO jobs
+            (job_id, job_type, priority, status, idempotency_key, payload,
+             attempts, max_attempts, run_after, lease_until, worker_id,
+             deadline, created_at, updated_at, last_error)
+           VALUES (?, ?, ?, 'queued', ?, ?, 0, ?, ?, NULL, NULL, ?, ?, ?, NULL)`
+        ).run(
+          jobId,
+          input.jobType,
+          input.priority ?? 2,
+          input.idempotencyKey ?? null,
+          JSON.stringify(input.payload ?? null),
+          input.maxAttempts ?? 3,
+          input.runAfter ?? now,
+          input.deadline ?? null,
+          now,
+          now
+        );
+
+        const row = db.prepare("SELECT * FROM jobs WHERE job_id = ?").get(jobId) as JobRow;
+        return { job: toJob(row), created: true };
+      });
+      return insert();
+    },
+
+    claimJob(input) {
+      const now = input.now ?? Date.now();
+      const leaseUntil = now + (input.leaseMs ?? 30_000);
+      const claim = db.transaction(() => {
+        const row = db
+          .prepare(
+            `SELECT * FROM jobs
+             WHERE status IN ('queued', 'retry_wait') AND run_after <= ?
+             ORDER BY priority ASC, run_after ASC
+             LIMIT 1`
+          )
+          .get(now) as JobRow | undefined;
+        if (!row) return null;
+
+        const result = db
+          .prepare(
+            `UPDATE jobs SET status = 'leased', worker_id = ?, lease_until = ?, updated_at = ?
+             WHERE job_id = ? AND status IN ('queued', 'retry_wait')`
+          )
+          .run(input.workerId, leaseUntil, now, row.job_id);
+        if (result.changes !== 1) return null;
+
+        return toJob(db.prepare("SELECT * FROM jobs WHERE job_id = ?").get(row.job_id) as JobRow);
+      });
+      return claim();
+    },
+
+    heartbeatJob(input) {
+      const now = input.now ?? Date.now();
+      const result = db
+        .prepare(
+          `UPDATE jobs SET lease_until = ?, updated_at = ?
+           WHERE job_id = ? AND worker_id = ? AND status = 'leased'`
+        )
+        .run(now + input.leaseMs, now, input.jobId, input.workerId);
+      return result.changes === 1;
+    },
+
+    completeJob(input) {
+      const now = input.now ?? Date.now();
+      const result = db
+        .prepare(
+          `UPDATE jobs SET status = 'succeeded', lease_until = NULL, worker_id = NULL, updated_at = ?
+           WHERE job_id = ? AND worker_id = ? AND status = 'leased'`
+        )
+        .run(now, input.jobId, input.workerId);
+      return result.changes === 1;
+    },
+
+    failJob(input) {
+      const now = input.now ?? Date.now();
+      const fail = db.transaction(() => {
+        const row = db.prepare("SELECT * FROM jobs WHERE job_id = ?").get(input.jobId) as
+          | JobRow
+          | undefined;
+        if (!row || row.status !== "leased" || row.worker_id !== input.workerId) {
+          throw new Error(`job ${input.jobId} is not leased by ${input.workerId}`);
+        }
+
+        const attempts = row.attempts + 1;
+        const dead = attempts >= row.max_attempts;
+        if (dead) {
+          db.prepare(
+            `UPDATE jobs SET status = 'dead', attempts = ?, last_error = ?,
+                    lease_until = NULL, worker_id = NULL, updated_at = ?
+             WHERE job_id = ?`
+          ).run(attempts, input.error, now, input.jobId);
+        } else {
+          db.prepare(
+            `UPDATE jobs SET status = 'retry_wait', attempts = ?, last_error = ?,
+                    run_after = ?, lease_until = NULL, worker_id = NULL, updated_at = ?
+             WHERE job_id = ?`
+          ).run(attempts, input.error, now + retryDelayMs(attempts), now, input.jobId);
+        }
+
+        const updated = db
+          .prepare("SELECT * FROM jobs WHERE job_id = ?")
+          .get(input.jobId) as JobRow;
+        return {
+          status: (dead ? "dead" : "retry") as "retry" | "dead",
+          job: toJob(updated)
+        };
+      });
+      return fail();
+    },
+
+    reclaimExpiredJobs(now = Date.now()) {
+      const result = db
+        .prepare(
+          `UPDATE jobs
+           SET attempts = attempts + 1,
+               status = CASE WHEN attempts + 1 >= max_attempts THEN 'dead' ELSE 'retry_wait' END,
+               worker_id = NULL, lease_until = NULL,
+               last_error = 'lease expired', updated_at = ?
+           WHERE status = 'leased' AND lease_until IS NOT NULL AND lease_until <= ?`
+        )
+        .run(now, now);
+      return result.changes;
+    },
+
+    getJob(jobId) {
+      const row = db.prepare("SELECT * FROM jobs WHERE job_id = ?").get(jobId) as
+        | JobRow
+        | undefined;
+      return row ? toJob(row) : null;
+    },
+
+    jobStats() {
+      const rows = db
+        .prepare("SELECT status, COUNT(*) AS count FROM jobs GROUP BY status")
+        .all() as Array<{ status: JobStatus; count: number }>;
+      const stats: Record<JobStatus, number> = {
+        queued: 0,
+        leased: 0,
+        retry_wait: 0,
+        succeeded: 0,
+        dead: 0,
+        cancelled: 0
+      };
+      for (const row of rows) stats[row.status] = row.count;
+      return stats;
     },
 
     markInbox(key, state = "processed") {

@@ -5,19 +5,28 @@ import { openStore } from "./store/db.js";
 import { createOneBotWs } from "./onebot/ws.js";
 import { ONE_BOT_SELF_ID } from "./onebot/events.js";
 import { createClientWs } from "./clientWs.js";
+import { createJobRunner } from "./jobs.js";
 import { createOutboxFlusher } from "./outbox.js";
 import { installUpgradeRouter } from "./wsRouter.js";
 
 const config = loadConfig();
 const store = openStore({ path: config.dbPath });
 const companion = createCompanionClient({ baseUrl: config.companionBaseUrl });
-const app = buildServer({ store, gatewayToken: config.gatewayToken, companion });
 
 let nextBotMessageId = 1;
 const clientHub = createClientWs({
   path: "/v1/stream",
   token: config.gatewayToken,
   store
+});
+
+const app = buildServer({
+  store,
+  gatewayToken: config.gatewayToken,
+  companion,
+  onDeliveryChanged: (seq, delivery) => {
+    clientHub.broadcastEvent({ type: "message.delivery", seq, delivery });
+  }
 });
 
 const onebot = createOneBotWs({
@@ -47,7 +56,16 @@ const flusher = createOutboxFlusher({
   log: (line) => console.error(line)
 });
 
+// Wave B: the queue exists now; handlers arrive with the features that use it.
+// Running it also reclaims leases left by a crashed worker.
+const jobs = createJobRunner({
+  store,
+  handlers: {},
+  log: (line) => console.error(line)
+});
+
 const shutdown = async (code: number): Promise<void> => {
+  jobs.stop();
   flusher.stop();
   uninstallUpgradeRouter();
   await onebot.close();
@@ -60,6 +78,7 @@ const shutdown = async (code: number): Promise<void> => {
 try {
   await app.listen({ host: config.host, port: config.port });
   flusher.start();
+  jobs.start();
 
   console.log(`gateway listening on http://${config.host}:${config.port}`);
   console.log(`onebot ws on ws://${config.host}:${config.port}/onebot/v11/ws`);

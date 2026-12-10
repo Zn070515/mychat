@@ -3,6 +3,7 @@ import {
   MAX_BODY_BYTES,
   MAX_TEXT_LENGTH,
   PROTOCOL_VERSION,
+  type MessageDelivery,
   type SendMessageRequest
 } from "@mychat/protocol";
 import { CompanionError, type CompanionClient } from "./companion.js";
@@ -12,6 +13,7 @@ export interface ServerDeps {
   store: Store;
   gatewayToken: string;
   companion?: CompanionClient;
+  onDeliveryChanged?: (seq: number, delivery: MessageDelivery) => void;
 }
 
 function isValidationError(error: unknown): error is { validation: unknown[]; message: string } {
@@ -130,6 +132,14 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       deps.store.markOutboxRuntimeAccepted(body.seq);
     } else {
       deps.store.markOutboxRuntimeReplied(body.seq);
+    }
+
+    const updated = deps.store.outboxItem(body.seq);
+    if (updated) {
+      deps.onDeliveryChanged?.(body.seq, {
+        transport: updated.transport_state,
+        runtime: updated.runtime_state
+      });
     }
     return { ok: true };
   });

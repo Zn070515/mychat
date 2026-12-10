@@ -186,3 +186,46 @@ test("POST /v1/delivery/ack rejects unknown seq and invalid state", async () => 
     await s.close();
   }
 });
+
+test("delivery acks notify the client hub", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mychat-ack-notify-"));
+  const store = openStore({ path: join(dir, "test.db") });
+  const calls = [];
+  const app = buildServer({
+    store,
+    gatewayToken: "test-token",
+    onDeliveryChanged: (seq, delivery) => calls.push({ seq, delivery })
+  });
+
+  try {
+    const sent = await app.inject({
+      method: "POST",
+      url: "/v1/messages",
+      headers: auth,
+      payload: { client_msg_id: "c-notify", conversation_id: "main", type: "text", text: "你好" }
+    });
+    const seq = sent.json().message.seq;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/delivery/ack",
+      headers: auth,
+      payload: { seq, state: "accepted" }
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/delivery/ack",
+      headers: auth,
+      payload: { seq, state: "replied" }
+    });
+
+    assert.deepEqual(calls, [
+      { seq, delivery: { transport: "pending", runtime: "accepted" } },
+      { seq, delivery: { transport: "pending", runtime: "replied" } }
+    ]);
+  } finally {
+    await app.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

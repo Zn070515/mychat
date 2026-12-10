@@ -89,10 +89,30 @@ test("outbox tracks transport and runtime delivery as separate facts", withStore
   assert.equal(store.outboxItem(message.seq).runtime_state, "replied");
 }));
 
-test("the database uses WAL and schema version 2", withStore(async (store) => {
+test("the database uses WAL and schema version 3", withStore(async (store) => {
   const info = store.info();
   assert.equal(info.journalMode, "wal");
-  assert.equal(info.userVersion, 2);
+  assert.equal(info.userVersion, 3);
+}));
+
+test("messages expose inbound delivery state", withStore(async (store) => {
+  const message = store.insertInbound({ clientMsgId: "c1", conversationId: "main", text: "你好" });
+  assert.deepEqual(message.delivery, { transport: "pending", runtime: "unknown" });
+
+  store.markOutboxSent(message.seq);
+  const sent = store.listMessages({ after: 0, limit: 10 }).messages[0];
+  assert.deepEqual(sent.delivery, { transport: "sent", runtime: "unknown" });
+
+  store.markOutboxRuntimeAccepted(message.seq, 123);
+  const accepted = store.getMessage(message.seq);
+  assert.deepEqual(accepted.delivery, { transport: "sent", runtime: "accepted" });
+
+  const outbound = store.insertOutbound({
+    botMessageId: "b1",
+    conversationId: "main",
+    text: "回复"
+  });
+  assert.equal(outbound.delivery, undefined);
 }));
 
 test("a version 1 database is migrated without losing transport state", async () => {
@@ -120,7 +140,7 @@ test("a version 1 database is migrated without losing transport state", async ()
 
   const store = openStore({ path });
   try {
-    assert.equal(store.info().userVersion, 2);
+    assert.equal(store.info().userVersion, 3);
     const item = store.outboxItem(1);
     assert.equal(item.transport_state, "sent");
     assert.equal(item.runtime_state, "unknown");
