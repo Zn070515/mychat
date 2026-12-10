@@ -35,6 +35,29 @@ jobs:
           export PATH="/opt/xcodegen/bin:$PATH"
           xcodegen --version
 
+      - name: Check endpoint config stays out of the repo
+        working-directory: apps/ios
+        run: |
+          # The repository is public. Real endpoints belong in
+          # Config.xcconfig.local (gitignored) or the API_HOST secret.
+          if grep -REn '([0-9]{1,3}\.){3}[0-9]{1,3}' Config.xcconfig Sources/AppConfig.swift; then
+            echo "::error::Do not commit a numeric host; use Config.xcconfig.local or the API_HOST secret."
+            exit 1
+          fi
+
+      - name: Configure endpoint
+        working-directory: apps/ios
+        env:
+          API_HOST: ${{ secrets.API_HOST }}
+          API_PORT: ${{ secrets.API_PORT }}
+        run: |
+          if [ -n "$API_HOST" ]; then
+            printf 'API_SCHEME = https\nAPI_HOST = %s\nAPI_PORT = %s\n' \
+              "$API_HOST" "${API_PORT:-8443}" > Config.xcconfig.local
+          else
+            echo "::notice::API_HOST secret is not set; the artifact will use the placeholder endpoint."
+          fi
+
       - name: Generate project
         working-directory: apps/ios
         run: xcodegen generate
