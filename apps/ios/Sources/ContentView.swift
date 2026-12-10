@@ -52,6 +52,7 @@ struct ContentView: View {
         }
         .onDisappear {
             LocalNotifier.shared.isConversationVisible = false
+            inputFocused = false
         }
         .onChange(of: scenePhase) { _, phase in
             LocalNotifier.shared.isConversationVisible = phase == .active

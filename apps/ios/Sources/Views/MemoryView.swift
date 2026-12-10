@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MemoryView: View {
+    var onOpenChat: () -> Void = {}
     @State private var model = MemoryViewModel()
 
     var body: some View {
@@ -17,11 +18,16 @@ struct MemoryView: View {
                         if model.partialFailure {
                             partialBanner
                         }
-                        insightsSection
-                        memoriesSection
-                        timelineSection
-                        peopleSection
-                        authorityNote
+                        if model.isEmpty {
+                            emptyHero
+                            authorityNote
+                        } else {
+                            insightsSection
+                            memoriesSection
+                            timelineSection
+                            peopleSection
+                            authorityNote
+                        }
                     }
                 }
                 .padding(.horizontal, MCTheme.Space.l)
@@ -80,6 +86,50 @@ struct MemoryView: View {
     }
 
     // MARK: - Sections
+
+    private var emptyHero: some View {
+        VStack(alignment: .leading, spacing: MCTheme.Space.m) {
+            ZStack {
+                Circle()
+                    .fill(MCColor.accent.opacity(0.12))
+                    .frame(width: 64, height: 64)
+                Image(systemName: "fish.fill")
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(MCColor.accent)
+            }
+
+            Text("她还没记住什么")
+                .font(.system(.title3, design: .serif))
+                .foregroundStyle(MCColor.text)
+
+            Text("先从一句日常开始。聊得多了，关于你的事、你们一起经历的事，会慢慢出现在这里。")
+                .font(.callout)
+                .foregroundStyle(MCColor.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                onOpenChat()
+            } label: {
+                Text("去和她说句话")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(MCColor.accentContrast)
+                    .padding(.horizontal, MCTheme.Space.l)
+                    .padding(.vertical, MCTheme.Space.s)
+                    .background(Capsule().fill(MCColor.accent))
+            }
+            .buttonStyle(PressableButtonStyle())
+        }
+        .padding(MCTheme.Space.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: MCTheme.Radius.m, style: .continuous)
+                .fill(MCColor.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: MCTheme.Radius.m, style: .continuous)
+                .stroke(MCColor.line, lineWidth: 0.5)
+        )
+    }
 
     private var insightsSection: some View {
         VStack(alignment: .leading, spacing: MCTheme.Space.m) {
@@ -146,45 +196,56 @@ struct MemoryView: View {
                             Rectangle()
                                 .fill(MCColor.line)
                                 .frame(height: 0.5)
+                                .padding(.leading, 52)
                         }
                     }
                 }
-                .padding(.horizontal, MCTheme.Space.l)
-                .background(
-                    RoundedRectangle(cornerRadius: MCTheme.Radius.m, style: .continuous)
-                        .fill(MCColor.surface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: MCTheme.Radius.m, style: .continuous)
-                        .stroke(MCColor.line, lineWidth: 0.5)
-                )
             }
         }
     }
 
     private func memoryRow(_ fact: MemoryFact) -> some View {
-        VStack(alignment: .leading, spacing: MCTheme.Space.s) {
-            Text(fact.text ?? "一条还没写下来的记忆")
-                .font(.callout)
-                .foregroundStyle(MCColor.text)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: MCTheme.Space.m) {
+            dateBlock(fact.at)
 
-            HStack(spacing: MCTheme.Space.xs) {
-                if let about = fact.aboutName, !about.isEmpty {
-                    chip(about)
-                }
-                ForEach(fact.tags.prefix(2), id: \.self) { tag in
-                    chip(tag)
-                }
-                if let day = MemoryDate.text(fact.at) {
-                    Text(day)
-                        .font(.caption2)
-                        .foregroundStyle(MCColor.textMuted)
+            VStack(alignment: .leading, spacing: MCTheme.Space.s) {
+                Text(fact.text ?? "一条还没写下来的记忆")
+                    .font(.callout)
+                    .foregroundStyle(MCColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: MCTheme.Space.xs) {
+                    if let about = fact.aboutName, !about.isEmpty {
+                        chip(about)
+                    }
+                    ForEach(fact.tags.prefix(2), id: \.self) { tag in
+                        chip(tag)
+                    }
                 }
             }
         }
         .padding(.vertical, MCTheme.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func dateBlock(_ epoch: Double?) -> some View {
+        VStack(spacing: 1) {
+            if let parts = MemoryDate.dayParts(epoch) {
+                Text(parts.day)
+                    .font(.system(.title3, design: .serif))
+                    .foregroundStyle(MCColor.text)
+                Text(parts.month)
+                    .font(.caption2)
+                    .foregroundStyle(MCColor.textMuted)
+            } else {
+                Text("·")
+                    .font(.title3)
+                    .foregroundStyle(MCColor.textMuted)
+            }
+        }
+        .frame(width: 36, alignment: .leading)
+        .accessibilityHidden(true)
     }
 
     private var timelineSection: some View {
@@ -194,30 +255,69 @@ struct MemoryView: View {
             if model.timeline.isEmpty {
                 emptyLine("共同经历会在这里慢慢长出来。")
             } else {
-                VStack(alignment: .leading, spacing: MCTheme.Space.m) {
-                    ForEach(model.timeline, id: \.stableID) { entry in
-                        HStack(alignment: .top, spacing: MCTheme.Space.m) {
-                            Circle()
-                                .fill(MCColor.accent)
-                                .frame(width: 7, height: 7)
-                                .padding(.top, 6)
+                VStack(alignment: .leading, spacing: MCTheme.Space.l) {
+                    ForEach(timelineGroups) { group in
+                        VStack(alignment: .leading, spacing: MCTheme.Space.s) {
+                            Text(group.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(MCColor.textMuted)
 
-                            VStack(alignment: .leading, spacing: MCTheme.Space.xxs) {
-                                if let day = MemoryDate.text(entry.at) {
-                                    Text(day)
-                                        .font(.caption2)
-                                        .foregroundStyle(MCColor.textMuted)
-                                }
-                                Text(entry.text ?? "一条还没写下来的经历")
-                                    .font(.callout)
-                                    .foregroundStyle(MCColor.text)
-                                    .fixedSize(horizontal: false, vertical: true)
+                            ForEach(group.entries, id: \.stableID) { entry in
+                                timelineRow(entry)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    private struct TimelineGroup: Identifiable {
+        let id: String
+        let title: String
+        let entries: [TimelineEntry]
+    }
+
+    private var timelineGroups: [TimelineGroup] {
+        var order: [String] = []
+        var titles: [String: String] = [:]
+        var buckets: [String: [TimelineEntry]] = [:]
+
+        for entry in model.timeline {
+            let key = MemoryDate.monthKey(entry.at)
+            if titles[key] == nil {
+                order.append(key)
+                titles[key] = MemoryDate.monthTitle(entry.at)
+            }
+            buckets[key, default: []].append(entry)
+        }
+
+        return order.map { key in
+            TimelineGroup(id: key, title: titles[key] ?? "更早", entries: buckets[key] ?? [])
+        }
+    }
+
+    private func timelineRow(_ entry: TimelineEntry) -> some View {
+        HStack(alignment: .top, spacing: MCTheme.Space.m) {
+            Circle()
+                .fill(MCColor.accent)
+                .frame(width: 7, height: 7)
+                .padding(.top, 6)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: MCTheme.Space.xxs) {
+                if let day = MemoryDate.text(entry.at) {
+                    Text(day)
+                        .font(.caption2)
+                        .foregroundStyle(MCColor.textMuted)
+                }
+                Text(entry.text ?? "一条还没写下来的经历")
+                    .font(.callout)
+                    .foregroundStyle(MCColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var peopleSection: some View {
@@ -232,7 +332,7 @@ struct MemoryView: View {
                               GridItem(.flexible(), spacing: MCTheme.Space.m)],
                     spacing: MCTheme.Space.m
                 ) {
-                    ForEach(model.people) { person in
+                    ForEach(sortedPeople) { person in
                         personCard(person)
                     }
                 }
@@ -240,24 +340,46 @@ struct MemoryView: View {
         }
     }
 
+    private var sortedPeople: [PersonOverview] {
+        model.people.sorted { lhs, rhs in
+            if (lhs.isOwner ?? false) != (rhs.isOwner ?? false) {
+                return lhs.isOwner == true
+            }
+            return (lhs.interactions ?? 0) > (rhs.interactions ?? 0)
+        }
+    }
+
     private func personCard(_ person: PersonOverview) -> some View {
-        VStack(alignment: .leading, spacing: MCTheme.Space.xs) {
-            HStack(spacing: MCTheme.Space.xs) {
-                Text(person.name ?? "有人")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(MCColor.text)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: MCTheme.Space.s) {
+            HStack(spacing: MCTheme.Space.s) {
+                ZStack {
+                    Circle()
+                        .fill(MCColor.accent.opacity(0.12))
+                    Text(monogram(person))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(MCColor.accent)
+                }
+                .frame(width: 28, height: 28)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(person.name ?? "有人")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MCColor.text)
+                        .lineLimit(1)
+                    Text(relationship(person.closeness))
+                        .font(.caption2)
+                        .foregroundStyle(MCColor.textMuted)
+                }
+
                 Spacer(minLength: 0)
+
                 if person.isOwner == true {
                     Text("你")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(MCColor.accent)
                 }
             }
-
-            Text(relationship(person.closeness))
-                .font(.caption)
-                .foregroundStyle(MCColor.textMuted)
 
             if let interactions = person.interactions {
                 Text("互动 \(interactions) 次")
@@ -275,6 +397,12 @@ struct MemoryView: View {
             RoundedRectangle(cornerRadius: MCTheme.Radius.m, style: .continuous)
                 .stroke(MCColor.line, lineWidth: 0.5)
         )
+        .accessibilityElement(children: .combine)
+    }
+
+    private func monogram(_ person: PersonOverview) -> String {
+        guard let name = person.name, let first = name.first else { return "·" }
+        return String(first)
     }
 
     private func relationship(_ closeness: Double?) -> String {
@@ -424,14 +552,64 @@ enum MemoryDate {
         return formatter
     }()
 
+    private static let dayNumberFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_Hans_CN")
+        formatter.dateFormat = "d"
+        return formatter
+    }()
+
+    private static let shortMonthFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_Hans_CN")
+        formatter.dateFormat = "M月"
+        return formatter
+    }()
+
+    private static let monthFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_Hans_CN")
+        formatter.dateFormat = "yyyy年M月"
+        return formatter
+    }()
+
+    private static let monthKeyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_Hans_CN")
+        formatter.dateFormat = "yyyy-MM"
+        return formatter
+    }()
+
     static func text(_ epoch: Double?) -> String? {
-        guard let epoch else { return nil }
-        let seconds = epoch > 1_000_000_000_000 ? epoch / 1000 : epoch
-        let date = Date(timeIntervalSince1970: seconds)
+        guard let date = date(epoch) else { return nil }
         if Calendar.current.isDateInToday(date) {
             return "今天 \(clockFormatter.string(from: date))"
         }
         return dayFormatter.string(from: date)
+    }
+
+    static func dayParts(_ epoch: Double?) -> (day: String, month: String)? {
+        guard let date = date(epoch) else { return nil }
+        return (
+            dayNumberFormatter.string(from: date),
+            shortMonthFormatter.string(from: date)
+        )
+    }
+
+    static func monthKey(_ epoch: Double?) -> String {
+        guard let date = date(epoch) else { return "unknown" }
+        return monthKeyFormatter.string(from: date)
+    }
+
+    static func monthTitle(_ epoch: Double?) -> String {
+        guard let date = date(epoch) else { return "更早" }
+        return monthFormatter.string(from: date)
+    }
+
+    private static func date(_ epoch: Double?) -> Date? {
+        guard let epoch else { return nil }
+        let seconds = epoch > 1_000_000_000_000 ? epoch / 1000 : epoch
+        return Date(timeIntervalSince1970: seconds)
     }
 
     static func clock(_ date: Date) -> String {

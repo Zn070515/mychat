@@ -81,7 +81,7 @@ final class MemoryViewModel {
 
     private func fetchInsights() async -> Result<[InsightPerson], Error> {
         do {
-            return .success(try await api.insights().items)
+            return .success(try await api.insights(limit: 50).items)
         } catch {
             return .failure(error)
         }
@@ -89,7 +89,7 @@ final class MemoryViewModel {
 
     private func fetchMemories() async -> Result<[MemoryFact], Error> {
         do {
-            return .success(try await api.memories().items)
+            return .success(try await api.memories(limit: 50).items)
         } catch {
             return .failure(error)
         }
@@ -97,7 +97,7 @@ final class MemoryViewModel {
 
     private func fetchTimeline() async -> Result<[TimelineEntry], Error> {
         do {
-            return .success(try await api.timeline().list)
+            return .success(try await api.timeline(limit: 50).list)
         } catch {
             return .failure(error)
         }
