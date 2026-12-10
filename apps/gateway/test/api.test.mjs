@@ -229,3 +229,35 @@ test("delivery acks notify the client hub", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("GET /v1/media/:id serves stored bytes with auth", async () => {
+  const s = setup();
+  try {
+    const bytes = Buffer.from([0xff, 0xfb, 0x00]);
+    const media = s.store.saveMedia({ bytes, mime: "audio/mpeg", kind: "voice" });
+
+    const response = await s.app.inject({
+      method: "GET",
+      url: `/v1/media/${media.id}`,
+      headers: auth
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["content-type"], "audio/mpeg");
+    assert.deepEqual(response.rawPayload, bytes);
+
+    const unauthorized = await s.app.inject({
+      method: "GET",
+      url: `/v1/media/${media.id}`
+    });
+    assert.equal(unauthorized.statusCode, 401);
+
+    const missing = await s.app.inject({
+      method: "GET",
+      url: "/v1/media/att_missing",
+      headers: auth
+    });
+    assert.equal(missing.statusCode, 404);
+  } finally {
+    await s.close();
+  }
+});

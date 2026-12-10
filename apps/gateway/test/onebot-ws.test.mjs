@@ -128,3 +128,32 @@ test("a bad access token is rejected", async () => {
 
   await gw.close();
 });
+
+test("send_private_msg accepts a base64 voice segment", async () => {
+  const gw = await startGateway();
+  const ws = await connect(gw.port);
+
+  const audio = Buffer.from([0xff, 0xfb, 0x90, 0x64]);
+  const response = await callAction(
+    ws,
+    "send_private_msg",
+    {
+      user_id: 10001,
+      message: [
+        { type: "record", data: { file: "base64://" + audio.toString("base64") } }
+      ]
+    },
+    "voice-1"
+  );
+
+  assert.equal(response.status, "ok");
+  const call = gw.calls[0];
+  assert.equal(call.text, "");
+  assert.equal(call.media.length, 1);
+  assert.equal(call.media[0].kind, "voice");
+  assert.equal(call.media[0].mime, "audio/mpeg");
+  assert.equal(call.media[0].bytes.toString("base64"), audio.toString("base64"));
+
+  ws.close();
+  await gw.close();
+});

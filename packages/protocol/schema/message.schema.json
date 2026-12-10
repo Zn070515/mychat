@@ -64,6 +64,47 @@
           "enum": ["unknown", "accepted", "replied", "failed"]
         }
       }
+    },
+    "segments": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/segment" }
+    },
+    "attachments": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/attachment" }
+    }
+  },
+  "$defs": {
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["text", "image", "voice", "sticker"] },
+        "text": { "type": "string", "maxLength": 4000 },
+        "attachment_id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "maxLength": 64 },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "duration_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "attachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "mime", "size", "url"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["image", "voice"] },
+        "mime": { "type": "string", "minLength": 1 },
+        "size": { "type": "integer", "minimum": 1 },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "url": { "type": "string", "minLength": 1 }
+      }
     }
   }
 }

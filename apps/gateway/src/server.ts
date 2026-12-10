@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import {
   MAX_BODY_BYTES,
@@ -142,6 +143,27 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       });
     }
     return { ok: true };
+  });
+
+  app.get("/v1/media/:id", async (request, reply) => {
+    const { id } = request.params as { id?: string };
+    const media = id ? deps.store.getMedia(id) : null;
+    if (!media) {
+      return reply.code(404).send({
+        error: { code: "INVALID_REQUEST", message: "unknown media" }
+      });
+    }
+
+    try {
+      const bytes = await readFile(media.path);
+      reply.header("content-type", media.mime);
+      reply.header("cache-control", "private, max-age=86400");
+      return reply.send(bytes);
+    } catch {
+      return reply.code(404).send({
+        error: { code: "INVALID_REQUEST", message: "media file missing" }
+      });
+    }
   });
 
   app.get("/v1/capabilities", async () => {

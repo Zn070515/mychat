@@ -35,5 +35,28 @@
       "transport": "sent",
       "runtime": "accepted"
     }
+  },
+  {
+    "id": "msg_0004",
+    "seq": 4,
+    "conversation_id": "main",
+    "direction": "out",
+    "sender": "bot",
+    "type": "text",
+    "text": "[语音]",
+    "bot_message_id": "10002",
+    "created_at": "2026-12-09T10:00:03Z",
+    "segments": [
+      { "kind": "voice", "attachment_id": "att_1", "duration_ms": 3200 }
+    ],
+    "attachments": [
+      {
+        "id": "att_1",
+        "kind": "voice",
+        "mime": "audio/mpeg",
+        "size": 12345,
+        "url": "/v1/media/att_1"
+      }
+    ]
   }
 ]

@@ -1,3 +1,4 @@
+import type { Attachment, MessageSegment } from "@mychat/protocol";
 import { createCompanionClient } from "./companion.js";
 import { loadConfig } from "./config.js";
 import { buildServer } from "./server.js";
@@ -33,14 +34,58 @@ const onebot = createOneBotWs({
   path: "/onebot/v11/ws",
   token: config.onebotAccessToken,
   selfId: ONE_BOT_SELF_ID,
-  onPrivateMessage: async ({ userId, text }) => {
+  onPrivateMessage: async ({ userId, text, segments, media }) => {
+    const attachments: Attachment[] = [];
+    const outgoingSegments: MessageSegment[] = [];
+    let mediaIndex = 0;
+
+    for (const segment of segments) {
+      if (segment.type === "text") {
+        const value = String(segment.data?.text ?? "");
+        if (value) outgoingSegments.push({ kind: "text", text: value });
+        continue;
+      }
+      if (segment.type !== "record" && segment.type !== "image") continue;
+
+      const item = media[mediaIndex];
+      mediaIndex += 1;
+      if (!item) continue;
+
+      const stored = store.saveMedia(item);
+      attachments.push({
+        id: stored.id,
+        kind: stored.kind,
+        mime: stored.mime,
+        size: stored.size,
+        url: `/v1/media/${stored.id}`
+      });
+      outgoingSegments.push({
+        kind: stored.kind === "voice" ? "voice" : "image",
+        attachment_id: stored.id
+      });
+    }
+
+    const fallback = outgoingSegments
+      .map((segment) => {
+        if (segment.kind === "text") return segment.text ?? "";
+        if (segment.kind === "voice") return "[语音]";
+        if (segment.kind === "image") return "[图片]";
+        return "";
+      })
+      .filter(Boolean)
+      .join(" ") || text.trim() || "[消息]";
+
     const message = store.insertOutbound({
       botMessageId: `bot_${Date.now()}_${nextBotMessageId++}`,
       conversationId: "main",
-      text
+      text: fallback,
+      ...(outgoingSegments.length > 0 ? { segments: outgoingSegments } : {}),
+      ...(attachments.length > 0 ? { attachments } : {})
     });
     clientHub.broadcast(message);
-    console.log(`[onebot] outbound seq=${message.seq} to ${userId} (${text.length} chars)`);
+    console.log(
+      `[onebot] outbound seq=${message.seq} to ${userId} (${fallback.length} chars, ${attachments.length} media)`
+    );
     return { messageId: message.seq };
   }
 });

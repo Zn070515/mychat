@@ -19,6 +19,29 @@ export interface MessageDelivery {
   runtime: RuntimeState;
 }
 
+export type SegmentKind = "text" | "image" | "voice" | "sticker";
+
+export interface MessageSegment {
+  kind: SegmentKind;
+  text?: string;
+  attachment_id?: string;
+  name?: string;
+  width?: number;
+  height?: number;
+  duration_ms?: number;
+}
+
+export interface Attachment {
+  id: string;
+  kind: "image" | "voice";
+  mime: string;
+  size: number;
+  width?: number;
+  height?: number;
+  duration_ms?: number;
+  url: string;
+}
+
 export interface Message {
   id: string;
   seq: number;
@@ -31,6 +54,8 @@ export interface Message {
   bot_message_id?: string;
   created_at: string;
   delivery?: MessageDelivery;
+  segments?: MessageSegment[];
+  attachments?: Attachment[];
 }
 
 export interface SendMessageRequest {

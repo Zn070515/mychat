@@ -5,13 +5,20 @@ import {
   openSync,
   readFileSync,
   unlinkSync,
+  writeFileSync,
   writeSync
 } from "node:fs";
-import { dirname } from "node:path";
-import { randomUUID } from "node:crypto";
-import type { Message, MessageDelivery } from "@mychat/protocol";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import type {
+  Attachment,
+  Message,
+  MessageDelivery,
+  MessageSegment
+} from "@mychat/protocol";
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS messages (
@@ -22,6 +29,8 @@ CREATE TABLE IF NOT EXISTS messages (
   sender TEXT NOT NULL CHECK (sender IN ('user', 'bot')),
   type TEXT NOT NULL CHECK (type = 'text'),
   text TEXT NOT NULL,
+  segments TEXT,
+  attachments TEXT,
   client_msg_id TEXT UNIQUE,
   bot_message_id TEXT UNIQUE,
   created_at TEXT NOT NULL
@@ -51,6 +60,15 @@ CREATE TABLE IF NOT EXISTS inbox (
   received_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS media (
+  id TEXT PRIMARY KEY,
+  hash TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL CHECK (kind IN ('image', 'voice')),
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
 `;
 
 const JOBS_SCHEMA = `
@@ -79,6 +97,7 @@ CREATE INDEX IF NOT EXISTS idx_jobs_claim ON jobs(status, priority, run_after);
 export interface StoreOptions {
   path: string;
   lock?: boolean;
+  mediaDir?: string;
 }
 
 export interface MessageInput {
@@ -91,6 +110,36 @@ export interface OutboundInput {
   botMessageId: string;
   conversationId: string;
   text: string;
+  segments?: MessageSegment[];
+  attachments?: Attachment[];
+}
+
+export type MediaKind = "image" | "voice";
+
+export interface MediaInput {
+  bytes: Buffer;
+  mime: string;
+  kind: MediaKind;
+}
+
+export interface MediaRecord {
+  id: string;
+  hash: string;
+  kind: MediaKind;
+  mime: string;
+  size: number;
+  path: string;
+  createdAt: number;
+}
+
+interface MediaRow {
+  id: string;
+  hash: string;
+  kind: string;
+  mime: string;
+  size: number;
+  path: string;
+  created_at: number;
 }
 
 export interface MessagePage {
@@ -233,6 +282,8 @@ export interface Store {
   reclaimExpiredJobs(now?: number): number;
   getJob(jobId: string): Job | null;
   jobStats(): Record<JobStatus, number>;
+  saveMedia(input: MediaInput): MediaRecord;
+  getMedia(id: string): MediaRecord | null;
   markInbox(key: string, state?: string): void;
   hasInbox(key: string): boolean;
   info(): StoreInfo;
@@ -247,6 +298,8 @@ interface MessageRow {
   sender: string;
   type: string;
   text: string;
+  segments: string | null;
+  attachments: string | null;
   client_msg_id: string | null;
   bot_message_id: string | null;
   created_at: string;
@@ -267,7 +320,19 @@ export class StoreConflictError extends Error {
   }
 }
 
+function parseJsonArray<T>(text: string | null): T[] | null {
+  if (!text) return null;
+  try {
+    const value = JSON.parse(text);
+    return Array.isArray(value) ? (value as T[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 function toMessage(row: MessageRow): Message {
+  const segments = parseJsonArray<MessageSegment>(row.segments);
+  const attachments = parseJsonArray<Attachment>(row.attachments);
   const delivery: MessageDelivery | undefined =
     row.transport_state !== null
       ? {
@@ -287,7 +352,9 @@ function toMessage(row: MessageRow): Message {
     ...(row.client_msg_id !== null ? { client_msg_id: row.client_msg_id } : {}),
     ...(row.bot_message_id !== null ? { bot_message_id: row.bot_message_id } : {}),
     created_at: row.created_at,
-    ...(delivery !== undefined ? { delivery } : {})
+    ...(delivery !== undefined ? { delivery } : {}),
+    ...(segments !== null ? { segments } : {}),
+    ...(attachments !== null ? { attachments } : {})
   };
 }
 
@@ -321,6 +388,25 @@ function migrate(db: Database.Database): void {
   if (version <= 2) {
     db.transaction(() => {
       db.exec(JOBS_SCHEMA);
+      db.pragma("user_version = 3");
+    })();
+  }
+
+  if (version <= 3) {
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE messages ADD COLUMN segments TEXT;
+        ALTER TABLE messages ADD COLUMN attachments TEXT;
+        CREATE TABLE IF NOT EXISTS media (
+          id TEXT PRIMARY KEY,
+          hash TEXT NOT NULL UNIQUE,
+          kind TEXT NOT NULL CHECK (kind IN ('image', 'voice')),
+          mime TEXT NOT NULL,
+          size INTEGER NOT NULL,
+          path TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+      `);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -379,7 +465,37 @@ function acquireLock(path: string): () => void {
   throw new Error("could not acquire the database lock");
 }
 
-function createStore(db: Database.Database, releaseLock: () => void): Store {
+function toMedia(row: MediaRow): MediaRecord {
+  return {
+    id: row.id,
+    hash: row.hash,
+    kind: row.kind as MediaKind,
+    mime: row.mime,
+    size: row.size,
+    path: row.path,
+    createdAt: row.created_at
+  };
+}
+
+function extensionFor(mime: string): string {
+  switch (mime) {
+    case "audio/mpeg": return "mp3";
+    case "audio/wav":
+    case "audio/x-wav": return "wav";
+    case "audio/ogg": return "ogg";
+    case "image/jpeg": return "jpg";
+    case "image/png": return "png";
+    case "image/gif": return "gif";
+    case "image/webp": return "webp";
+    default: return "bin";
+  }
+}
+
+function createStore(
+  db: Database.Database,
+  releaseLock: () => void,
+  mediaDir: string
+): Store {
   const insertInboundTx = db.transaction((input: MessageInput): Message => {
     const existing = db
       .prepare(`${MESSAGE_SELECT} WHERE m.client_msg_id = ?`)
@@ -429,13 +545,26 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
     }
 
     const now = new Date().toISOString();
+    const segmentsJson = input.segments?.length ? JSON.stringify(input.segments) : null;
+    const attachmentsJson = input.attachments?.length
+      ? JSON.stringify(input.attachments)
+      : null;
     const info = db
       .prepare(
         `INSERT INTO messages
-          (id, conversation_id, direction, sender, type, text, client_msg_id, bot_message_id, created_at)
-         VALUES (?, ?, 'out', 'bot', 'text', ?, NULL, ?, ?)`
+          (id, conversation_id, direction, sender, type, text,
+           segments, attachments, client_msg_id, bot_message_id, created_at)
+         VALUES (?, ?, 'out', 'bot', 'text', ?, ?, ?, NULL, ?, ?)`
       )
-      .run(`msg_${randomUUID()}`, input.conversationId, input.text, input.botMessageId, now);
+      .run(
+        `msg_${randomUUID()}`,
+        input.conversationId,
+        input.text,
+        segmentsJson,
+        attachmentsJson,
+        input.botMessageId,
+        now
+      );
 
     const seq = Number(info.lastInsertRowid);
     return toMessage(
@@ -698,6 +827,42 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
       return stats;
     },
 
+    saveMedia(input) {
+      const hash = createHash("sha256").update(input.bytes).digest("hex");
+      const existing = db.prepare("SELECT * FROM media WHERE hash = ?").get(hash) as
+        | MediaRow
+        | undefined;
+      if (existing) return toMedia(existing);
+
+      const id = `att_${randomUUID()}`;
+      mkdirSync(mediaDir, { recursive: true });
+      const filePath = join(mediaDir, `${id}.${extensionFor(input.mime)}`);
+      writeFileSync(filePath, input.bytes);
+
+      const createdAt = Date.now();
+      db.prepare(
+        `INSERT INTO media (id, hash, kind, mime, size, path, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(id, hash, input.kind, input.mime, input.bytes.length, filePath, createdAt);
+
+      return {
+        id,
+        hash,
+        kind: input.kind,
+        mime: input.mime,
+        size: input.bytes.length,
+        path: filePath,
+        createdAt
+      };
+    },
+
+    getMedia(id) {
+      const row = db.prepare("SELECT * FROM media WHERE id = ?").get(id) as
+        | MediaRow
+        | undefined;
+      return row ? toMedia(row) : null;
+    },
+
     markInbox(key, state = "processed") {
       db.prepare(
         `INSERT INTO inbox (key, state, received_at) VALUES (?, ?, ?)
@@ -728,6 +893,11 @@ function createStore(db: Database.Database, releaseLock: () => void): Store {
 
 export function openStore(options: StoreOptions): Store {
   const { path } = options;
+  const mediaDir =
+    options.mediaDir ??
+    (path === ":memory:"
+      ? join(tmpdir(), `mychat-media-${process.pid}`)
+      : join(dirname(path), "media"));
   let releaseLock: () => void = () => {};
 
   if (path !== ":memory:" && options.lock !== false) {
@@ -754,5 +924,5 @@ export function openStore(options: StoreOptions): Store {
     throw new Error("failed to open the database");
   }
 
-  return createStore(db, releaseLock);
+  return createStore(db, releaseLock, mediaDir);
 }

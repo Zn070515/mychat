@@ -36,8 +36,15 @@ export interface OneBotPrivateMessageEvent {
   };
 }
 
+export interface OneBotMediaInput {
+  kind: "image" | "voice";
+  bytes: Buffer;
+  mime: string;
+}
+
 export interface OneBotPrivateMessageInput {
   userId: number;
   text: string;
   segments: OneBotMessageSegment[];
+  media: OneBotMediaInput[];
 }

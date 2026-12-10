@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -89,10 +89,10 @@ test("outbox tracks transport and runtime delivery as separate facts", withStore
   assert.equal(store.outboxItem(message.seq).runtime_state, "replied");
 }));
 
-test("the database uses WAL and schema version 3", withStore(async (store) => {
+test("the database uses WAL and schema version 4", withStore(async (store) => {
   const info = store.info();
   assert.equal(info.journalMode, "wal");
-  assert.equal(info.userVersion, 3);
+  assert.equal(info.userVersion, 4);
 }));
 
 test("messages expose inbound delivery state", withStore(async (store) => {
@@ -140,7 +140,7 @@ test("a version 1 database is migrated without losing transport state", async ()
 
   const store = openStore({ path });
   try {
-    assert.equal(store.info().userVersion, 3);
+    assert.equal(store.info().userVersion, 4);
     const item = store.outboxItem(1);
     assert.equal(item.transport_state, "sent");
     assert.equal(item.runtime_state, "unknown");
@@ -163,3 +163,37 @@ test("a second store on the same path is rejected, and the lock is released", as
   second.close();
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("media files dedupe by content hash and can be read back", withStore(async (store) => {
+  const bytes = Buffer.from("fake-mp3-bytes");
+  const first = store.saveMedia({ bytes, mime: "audio/mpeg", kind: "voice" });
+  const second = store.saveMedia({ bytes, mime: "audio/mpeg", kind: "voice" });
+
+  assert.equal(first.id, second.id);
+  assert.equal(first.size, bytes.length);
+  assert.equal(store.getMedia(first.id).mime, "audio/mpeg");
+  assert.equal(readFileSync(first.path).toString(), "fake-mp3-bytes");
+}));
+
+test("outbound messages round-trip segments and attachments", withStore(async (store) => {
+  const segments = [{ kind: "voice", attachment_id: "att_1", duration_ms: 3200 }];
+  const attachments = [{
+    id: "att_1",
+    kind: "voice",
+    mime: "audio/mpeg",
+    size: 3,
+    url: "/v1/media/att_1"
+  }];
+
+  const message = store.insertOutbound({
+    botMessageId: "b-voice",
+    conversationId: "main",
+    text: "[语音]",
+    segments,
+    attachments
+  });
+
+  const stored = store.getMessage(message.seq);
+  assert.deepEqual(stored.segments, segments);
+  assert.deepEqual(stored.attachments, attachments);
+}));
