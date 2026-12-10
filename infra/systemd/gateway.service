@@ -9,7 +9,8 @@ User=mychat
 Group=mychat
 WorkingDirectory=/opt/mychat
 EnvironmentFile=/etc/mychat/gateway.env
-ExecStart=/usr/bin/node /opt/mychat/apps/gateway/dist/main.js
+# Node 24 on the ECS lives at /usr/local/bin/node (see infra/ecs/DEPLOY.md).
+ExecStart=/usr/local/bin/node /opt/mychat/apps/gateway/dist/main.js
 Restart=on-failure
 RestartSec=3
 

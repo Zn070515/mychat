@@ -1,0 +1,19 @@
+# /etc/wireguard/wg0.conf on the ECS hub.
+# Generate keys on the server; never commit the private key.
+# Add each device's PUBLIC key as a peer, one /32 per device.
+
+[Interface]
+Address = 10.66.66.1/24
+ListenPort = 51820
+PrivateKey = <SERVER_PRIVATE_KEY>
+SaveConfig = false
+
+[Peer]
+# Windows workstation
+PublicKey = <WINDOWS_PUBLIC_KEY>
+AllowedIPs = 10.66.66.2/32
+
+[Peer]
+# iPhone
+PublicKey = <IPHONE_PUBLIC_KEY>
+AllowedIPs = 10.66.66.3/32

@@ -7,7 +7,7 @@
 
 | 依赖 | 来源 | 版本/commit | 许可证 | 用途 | 信任级别 | 锁定位置 | 状态 |
 |---|---|---|---|---|---|---|---|
-| Node.js | nodejs/node | 24 LTS（CI 目标）；本机 Wave A 26.4.0 | MIT | 服务端运行时 | 高 | `.nvmrc`、`package.json#engines` | 候选（CI 待验证） |
+| Node.js | nodejs/node | 24 LTS（CI 目标）；本机 Wave A 26.4.0；ECS 24.24.0 | MIT | 服务端运行时 | 高 | `.nvmrc`、`package.json#engines` | 候选（CI、ECS P0-08/P0-11 已验证） |
 | TypeScript | microsoft/TypeScript | 5.9.3 | Apache-2.0 | 类型系统 | 中 | `package-lock.json` | 候选 |
 | npm workspaces | Node 内置 | 随 Node | — | 包管理 | 高 | `package.json` | 候选 |
 | better-sqlite3 | WiseLibs/better-sqlite3 | 13.2.0 | MIT | SQLite 驱动 | 中 | `package-lock.json` | 候选 |
@@ -45,10 +45,10 @@
 
 | 依赖 | 来源 | 版本/commit | 许可证 | 用途 | 信任级别 | 锁定位置 | 状态 |
 |---|---|---|---|---|---|---|---|
-| WireGuard | wireguard.com | 待实测 | GPL-2.0 | 私有网络 | 高 | `infra/wireguard/` | 候选 |
+| WireGuard | wireguard.com | 1.0.20210914（Ubuntu 24.04 apt）；Windows 客户端已装 | GPL-2.0 | 私有网络 | 高 | `infra/wireguard/` | 候选（P0-06 部分通过） |
 | Bark | Finb/Bark | 待实测 | MIT | iOS 通知接收 | 中 | 设备端 | 候选 |
 | bark-server | Finb/bark-server | 可选 | MIT | 自托管推送 | 中 | 部署记录 | 可选 |
-| systemd | systemd | 随 ECS 发行版 | LGPL-2.1 | 进程管理 | 高 | `infra/systemd/` | 候选 |
+| systemd | systemd | 随 ECS 发行版（Ubuntu 24.04） | LGPL-2.1 | 进程管理 | 高 | `infra/systemd/` | 候选（ECS P0-08/P0-11 已验证） |
 
 ## 5. 高权限工具审查记录
 
@@ -88,6 +88,17 @@ Slipway、XWinCode、SideTap、WebDriverAgent、Appium、NapCat、SnowLuma、Flu
 | 测试 | `npm test`，protocol 2 + gateway 1，共 3 通过 |
 | 构建 | `npm run build`，三个 workspace 全绿 |
 | 启动 smoke | `GET /healthz` → 200 `{"status":"ok","protocol":"v0"}` |
+
+## 10. ECS 验证记录（2026-12-10）
+
+| 项 | 值 |
+|---|---|
+| ECS | 阿里云 2C2G / Ubuntu 24.04.5 / cn-hangzhou |
+| Node / npm | 24.24.0 / 11.21.3 |
+| WireGuard | 1.0.20210914（Ubuntu apt） |
+| gateway | systemd `active`，只绑 `10.66.66.1:18080`；约 37 MiB |
+| 验证 | WireGuard 握手（Windows 经 iPhone 热点/蜂窝）；`healthz`；P0-08 真实 Aurabot 回包 |
+| 未验证 | iPhone 本机 WireGuard app；原以太网封 WireGuard 握手；24h soak |
 | 原生模块 | `better-sqlite3@13.2.0`，`:memory:` `select 1` → `{"x":1}` |
 | 未验证 | Node 24 CI、iOS 编译、XcodeGen 生成、真机、Aurabot |
 

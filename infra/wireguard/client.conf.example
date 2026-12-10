@@ -1,0 +1,16 @@
+# Client config (Windows / iPhone).
+# Generate the private key on the device itself; only its PUBLIC key goes
+# into wg0.conf on the ECS. Never commit a real client config.
+#
+# AllowedIPs is intentionally split-tunnel: only the private network,
+# not all traffic.
+
+[Interface]
+PrivateKey = <DEVICE_PRIVATE_KEY>
+Address = 10.66.66.2/32
+
+[Peer]
+PublicKey = <SERVER_PUBLIC_KEY>
+Endpoint = <ECS_PUBLIC_IP>:51820
+AllowedIPs = 10.66.66.0/24
+PersistentKeepalive = 25
