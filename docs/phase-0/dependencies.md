@@ -46,7 +46,8 @@
 
 | 依赖 | 来源 | 版本/commit | 许可证 | 用途 | 信任级别 | 锁定位置 | 状态 |
 |---|---|---|---|---|---|---|---|
-| WireGuard | wireguard.com | 1.0.20210914（Ubuntu 24.04 apt）；Windows / iPhone 客户端已装 | GPL-2.0 | 私有网络 | 高 | `infra/wireguard/` | 候选（P0-06 部分通过：HTTP/握手；WS 待 App） |
+| WireGuard | wireguard.com | 1.0.20210914（Ubuntu 24.04 apt）；Windows / iPhone 客户端已装 | GPL-2.0 | 开发/备用私有网络 | 高 | `infra/wireguard/` | 候选（已降为开发/备用，ADR-005） |
+| nginx | nginx.org / Ubuntu 24.04 | 1.24.0（apt） | BSD-2-Clause | 公网 8443 TLS 终止 + WS 反代 | 高 | `/etc/nginx/sites-available/mychat-gateway` | 候选（待公网验证） |
 | Bark | Finb/Bark | 待实测 | MIT | iOS 通知接收 | 中 | 设备端 | 候选 |
 | bark-server | Finb/bark-server | 可选 | MIT | 自托管推送 | 中 | 部署记录 | 可选 |
 | systemd | systemd | 随 ECS 发行版（Ubuntu 24.04） | LGPL-2.1 | 进程管理 | 高 | `infra/systemd/` | 候选（ECS P0-08/P0-11 已验证） |

@@ -1,4 +1,4 @@
-# ADR-000: Phase 0 客户端传输使用 WireGuard 内 HTTP/WS
+# ADR-000: Phase 0 客户端传输使用 WireGuard 内 HTTP/WS（已被 ADR-005 取代）
 
 - 状态：accepted
 - 日期：2026-12-09

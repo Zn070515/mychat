@@ -67,6 +67,8 @@ final class MyChatTests: XCTestCase {
     func testAppConfigHasHostAndPort() {
         XCTAssertFalse(AppConfig.host.isEmpty)
         XCTAssertGreaterThan(AppConfig.port, 0)
+        XCTAssertEqual(AppConfig.baseURL.scheme, "https")
+        XCTAssertEqual(AppConfig.webSocketURL.scheme, "wss")
     }
 
     @MainActor

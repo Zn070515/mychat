@@ -37,7 +37,11 @@ final class GatewayClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.waitsForConnectivity = true
-        self.session = URLSession(configuration: configuration)
+        self.session = URLSession(
+            configuration: configuration,
+            delegate: PinnedSessionDelegate.shared,
+            delegateQueue: nil
+        )
         self.token = KeychainStore.load()
     }
 

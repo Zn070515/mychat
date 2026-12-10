@@ -1,5 +1,6 @@
-API_HOST = 10.66.66.1
-API_PORT = 18080
+API_SCHEME = https
+API_HOST = 8.136.232.112
+API_PORT = 8443
 
-// Optional local override; ignored by git.
+// Optional local override (e.g. WireGuard http://10.66.66.1:18080); ignored by git.
 #include? "Config.xcconfig.local"
