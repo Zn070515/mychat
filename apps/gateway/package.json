@@ -14,7 +14,7 @@
   "dependencies": {
     "@mychat/protocol": "0.0.0",
     "better-sqlite3": "^13.2.0",
-    "fastify": "^5.0.0",
+    "fastify": "^5.12.10",
     "ws": "^8.18.0"
   },
   "devDependencies": {
